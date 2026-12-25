@@ -1,12 +1,12 @@
-[gd_resource type="Resource" format=3]
+[gd_resource type="Resource" script_class="ParkourAbility" format=3 uid="uid://kqgm3l4unyxg"]
 
-[ext_resource type="Script" path="res://features/parkour/parkour_ability.gd" id="1"]
-[ext_resource type="Script" path="res://features/parkour/ability_effect.gd" id="2"]
+[ext_resource type="Script" uid="uid://dnwlj5r0sqk1c" path="res://features/parkour/parkour_ability.gd" id="1"]
+[ext_resource type="Script" uid="uid://3503wmerahs1" path="res://features/parkour/ability_effect.gd" id="2"]
 
 [sub_resource type="Resource" id="Effect"]
 script = ExtResource("2")
-contact = 2
 forward_multiplier = 1.7
+contact = 2
 
 [resource]
 script = ExtResource("1")
@@ -16,7 +16,5 @@ animation_key = &"phantom_dash"
 energy_cost = 30
 cooldown = 5
 duration = 0.55
-score_modifier = 1.0
-airborne_only = false
 tint = Color(0.8, 0.3, 1, 1)
 effect = SubResource("Effect")

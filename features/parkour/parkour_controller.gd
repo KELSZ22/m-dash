@@ -1,6 +1,7 @@
 class_name ParkourController
 extends Node
 
+const Stance = preload("res://features/stances/parkour_stance.gd")
 const Player = preload("res://features/player/runner.gd")
 const Ability = preload("parkour_ability.gd")
 const Effect = preload("ability_effect.gd")
@@ -15,6 +16,7 @@ signal ended(ability: Ability, cancelled: bool)
 @export var slot_two: Ability
 @export var slot_three: Ability
 @export_range(0, 100) var regeneration: float = 8.0
+var stance: Stance = preload("res://features/stances/rookie.tres")
 var slots: Array[Ability] = [null, null, null]
 var cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var energy: float = 100.0
@@ -35,7 +37,7 @@ func equip(index: int, ability: Ability) -> bool:
 	if index < 0 or index >= 3 or active or cooldowns[index] > 0:
 		return false
 	if ability:
-		if ability.id.is_empty() or not ability.effect or ability.duration <= 0:
+		if not stance.compatible(ability.id) or ability.id.is_empty() or not ability.effect or ability.duration <= 0:
 			return false
 		for other in 3:
 			if other != index and slots[other] and slots[other].id == ability.id:
@@ -68,7 +70,7 @@ func activate(index: int) -> bool:
 		return false
 	active = slots[index]
 	energy -= active.energy_cost
-	cooldowns[index] = active.cooldown
+	cooldowns[index] = active.cooldown * stance.cooldown
 	remaining = active.duration
 	active.effect.begin(player)
 	activated.emit(active)
@@ -86,7 +88,8 @@ func _end(cancelled: bool) -> void:
 	remaining = 0
 	ability.effect.finish(player)
 	if not cancelled:
-		score.award(ability.style_points, ability.score_modifier)
+		var factor := stance.aerial_style if ability.airborne_only else stance.ability_style
+		score.award(ability.style_points, ability.score_modifier * factor)
 	ended.emit(ability, cancelled)
 
 
@@ -113,7 +116,7 @@ func _physics_process(delta: float) -> void:
 	if player.state == Player.State.STOPPED:
 		return
 	score.advance(delta)
-	energy = minf(100.0, energy + regeneration * delta)
+	energy = minf(100.0, energy + regeneration * stance.regeneration * delta)
 	for index in 3:
 		if cooldowns[index] > 0:
 			var left := cooldowns[index] - delta

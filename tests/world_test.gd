@@ -10,6 +10,7 @@ const ROWS := 1200
 
 
 func _initialize() -> void:
+	Raid.save_path = ""
 	_run.call_deferred()
 
 
@@ -105,5 +106,3 @@ func _run() -> void:
 		return _fail("Memory increased by more than 2 MiB after warmup")
 	print("World tests passed")
 	quit(0)
-
-

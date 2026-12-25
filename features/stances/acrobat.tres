@@ -1,0 +1,17 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/stances/parkour_stance.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"acrobat"
+display_name = "Acrobat"
+starting_owned = true
+excluded = PackedStringArray("combo_surge")
+aerial_style = 1.2
+ability_style = 0.92
+animation_key = &"acrobat"
+cadence = 14.0
+sway = 0.045
+lean = -0.08
+color = Color(1, 0.8, 0.16, 1)

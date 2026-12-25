@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ParkourStance" format=3 uid="uid://cwuj8mtgh6fm2"]
+
+[ext_resource type="Script" uid="uid://cm0e7m3hvhilt" path="res://features/stances/parkour_stance.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"phantom"
+display_name = "Phantom"
+unlock_cost = 60
+starting_owned = false
+excluded = PackedStringArray("flow_shield")
+regeneration = 0.9
+cooldown = 0.9
+animation_key = &"phantom"
+cadence = 9.0
+sway = 0.035
+lean = -0.14
+color = Color(0.68, 0.38, 1, 1)

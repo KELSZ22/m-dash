@@ -1,5 +1,9 @@
 extends Node3D
 
+const Loadout = preload("res://features/loadout/loadout_manager.gd")
+static var save_path: String = "user://loadout.json"
+var loadout := Loadout.new(save_path)
+
 const Player = preload("res://features/player/runner.gd")
 const Stream = preload("res://world/chunks/course_stream.gd")
 const REBASE := 1000.0
@@ -11,6 +15,19 @@ var distance_offset: float = 0.0
 
 
 func _ready() -> void:
+	loadout.restore($Parkour.slots)
+	if not loadout.apply($Parkour):
+		push_error("Could not apply loadout")
+	$StanceVisual.configure(runner, loadout.stances.equipped)
+	loadout.wallet.changed.connect(_balance)
+	_balance()
+	$Overlay/Loadout.configure(loadout)
+	var checkpoint := Timer.new()
+	checkpoint.wait_time = 10.0
+	checkpoint.timeout.connect(_checkpoint)
+	add_child(checkpoint)
+	checkpoint.start()
+	$Overlay/Loadout.restart_requested.connect(_restart)
 	$RunnerInput.command.connect(_on_command)
 	$Overlay/Restart.pressed.connect(_restart)
 	runner.state_changed.connect(_on_state_changed)
@@ -35,11 +52,33 @@ func _on_coin(body: Node3D) -> void:
 	if body == runner and runner.state != Player.State.STOPPED:
 		coins += 1
 		$Parkour.reward_style(5)
-		$Overlay/Coins.text = "Coins  %d" % coins
+		loadout.wallet.collect()
+
+
+func _balance() -> void:
+	$Overlay/Coins.text = "Coins  %d" % loadout.wallet.coins
+
+
+func _checkpoint() -> bool:
+	if loadout.path.is_empty() or loadout.flush():
+		return true
+	$Overlay/Coins.text = "Coins %d (unsaved)" % loadout.wallet.coins
+	return false
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and is_node_ready():
+		_checkpoint()
+
+
+func _exit_tree() -> void:
+	if not loadout.path.is_empty():
+		loadout.flush()
 
 
 func _on_state_changed(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
+		_checkpoint()
 		$Overlay/Restart.show()
 
 
@@ -51,4 +90,5 @@ func _on_command(action: StringName) -> void:
 
 
 func _restart() -> void:
-	get_tree().reload_current_scene()
+	if _checkpoint():
+		get_tree().reload_current_scene()

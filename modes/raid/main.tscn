@@ -14,6 +14,9 @@
 [ext_resource type="Script" path="res://ui/hud/ability_hud.gd" id="11"]
 [ext_resource type="Script" path="res://features/parkour/ability_visual.gd" id="12"]
 
+[ext_resource type="PackedScene" path="res://ui/menus/loadout_menu.tscn" id="13"]
+[ext_resource type="Script" path="res://features/stances/stance_visual.gd" id="14"]
+
 [sub_resource type="StandardMaterial3D" id="Glow"]
 resource_local_to_scene = true
 shading_mode = 0
@@ -152,3 +155,8 @@ action_mode = 0
 focus_mode = 0
 theme_override_font_sizes/font_size = 23
 theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+
+[node name="StanceVisual" type="Node" parent="."]
+script = ExtResource("14")
+
+[node name="Loadout" parent="Overlay" instance=ExtResource("13")]

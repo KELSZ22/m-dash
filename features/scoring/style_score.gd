@@ -4,6 +4,7 @@ extends RefCounted
 signal changed(points: int, combo: int)
 
 const WINDOW := 3.0
+var window: float = WINDOW
 var points: int = 0
 var combo: int = 0
 var remaining: float = 0.0
@@ -11,7 +12,7 @@ var remaining: float = 0.0
 
 func award(base: int, multiplier: float = 1.0) -> void:
 	combo = mini(10, combo + 1)
-	remaining = WINDOW
+	remaining = window
 	points += roundi(base * multiplier * combo)
 	changed.emit(points, combo)
 

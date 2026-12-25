@@ -14,9 +14,37 @@ Run the project with F5 in Godot 4.8 Standard. Raid starts automatically on a se
 
 Use A/D or left/right to switch lanes, W/up/Space to jump, S/down to slide and R to restart. On touchscreens swipe in the corresponding direction. Tap Restart after collision. In procedural Raid press E, F or Q for slots 1, 2 or 3, or tap the corresponding HUD button. X or Cancel ends the current ability. Escape remains reserved.
 
+## Stances and loadouts
+
+Open Loadout in the top right of Raid, including after a collision. Gameplay pauses during editing. The stance picker lists ownership and the equipped stance. Back remembers the preview and discards pending ability edits. Equip and restart saves the stance and three slots, then starts a fresh run. Empty slots are allowed. Replace incompatible choices or clear a slot to resolve duplicates.
+
+| Stance | Modifiers | Excluded ability |
+| --- | --- | --- |
+| Rookie | Baseline | None |
+| Freestyler | 12% more ability style, 12% shorter combo window | Time Shift |
+| Acrobat | 20% more aerial style, 8% less other ability style | Combo Surge |
+| Phantom | 10% shorter cooldowns, 10% slower energy recovery | Flow Shield |
+| Flow Master | 15% longer combo window, 10% less ability style | Phantom Dash |
+
+## Raid shop
+
+Open Loadout and select Shop. Each coin pickup credits one spendable coin and one XP. XP records progress and cannot be spent. Choose an item to check the cost and remaining coins before confirming. Use Back to return without buying. Equip purchases separately.
+
+| Item | Coins |
+| --- | ---: |
+| Air Boost | 15 |
+| Time Shift | 25 |
+| Combo Surge | 30 |
+| Phantom | 60 |
+| Flow Master | 60 |
+
+New profiles own Air Spin, Phantom Dash and Flow Shield. Existing version 1 saves retain all six abilities and previously owned stances. Version 2 saves currency, XP and ownership alongside the loadout in user://loadout.json. Purchases save immediately. Pickup progress saves every ten seconds during play, on collision, restart, app pause and normal exit. A forced close can lose recent pickups.
+
+A versioned user://loadout.json stores owned IDs, preview, equipped stance and a single three-slot set. Unknown or malformed loadouts fall back to the initial setup. The HUD reflects the equipped set. Movement geometry and course generation are unchanged.
+
 ## Arcade abilities
 
-Select Parkour in modes/raid/main.tscn. Drag three distinct resources from features/parkour/abilities into Slot One, Slot Two and Slot Three. Empty slots are allowed. The fixed Phase 2 scene retains its original controls.
+To change the defaults before a profile exists, select Parkour in modes/raid/main.tscn. Drag three distinct starter ability resources from features/parkour/abilities into Slot One, Slot Two and Slot Three. Empty slots are allowed. The fixed Phase 2 scene retains its original controls.
 
 | Ability | Energy | Cooldown | Effect |
 | --- | ---: | ---: | --- |
@@ -35,7 +63,7 @@ To add an ability, create a ParkourAbility resource with a unique ID, timing, co
 
 ## Procedural rooftops
 
-Follow gold coins for a clear lane through each row. Red walls block a lane, orange hurdles can be jumped and purple beams can be passed by sliding. Coin totals reset on restart.
+Follow gold coins for a clear lane through each row. Red walls block a lane, orange hurdles can be jumped and purple beams can be passed by sliding. The wallet persists across runs.
 
 Select Course in modes/raid/main.tscn to change course_seed (default 7403). Replay with the same seed, profile, physics rate, movement settings and Godot version. In world/chunks/default_course.tres, tune how frequently the route turns and how often a second obstacle appears. The ramp reaches full difficulty after 24 rows. The runner speed stays constant.
 
@@ -59,6 +87,8 @@ Run the Godot 4.8 console executable from the project root with each argument se
 - `--headless --fixed-fps 60 --script res://tests/runner_test.gd`
 - `--headless --fixed-fps 60 --script res://tests/world_test.gd`
 - `--headless --fixed-fps 60 --script res://tests/parkour_test.gd`
+- `--headless --fixed-fps 60 --script res://tests/loadout_test.gd`
+- `--headless --fixed-fps 60 --script res://tests/economy_test.gd`
 - `--headless --quit-after 180`
 
 Check framing at 9:16 and 9:20. Verify that the camera follows changes smoothly, obstacles remain readable and the restart button responds. Check swipes on a physical Android device when a build is available.

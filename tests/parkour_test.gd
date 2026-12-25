@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Raid = preload("res://modes/raid/raid_run.gd")
 const MAIN = preload("res://modes/raid/main.tscn")
 const Controller = preload("res://features/parkour/parkour_controller.gd")
 const Player = preload("res://features/player/runner.gd")
@@ -12,6 +13,7 @@ var player: Player
 
 
 func _initialize() -> void:
+	Raid.save_path = ""
 	_run.call_deferred()
 
 
@@ -135,4 +137,3 @@ func _run() -> void:
 	await _restart()
 	print("Parkour tests failed" if failed else "Parkour tests passed")
 	quit(1 if failed else 0)
-

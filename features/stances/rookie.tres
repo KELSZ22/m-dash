@@ -1,0 +1,16 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/stances/parkour_stance.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"rookie"
+display_name = "Rookie"
+starting_owned = true
+excluded = PackedStringArray()
+
+animation_key = &"rookie"
+cadence = 10.0
+sway = 0.025
+lean = 0
+color = Color(0.04, 0.88, 0.85, 1)

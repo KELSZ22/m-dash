@@ -15,6 +15,7 @@ animation_key = &"air_boost"
 energy_cost = 20
 cooldown = 3
 duration = 0.4
+unlock_cost = 15
 airborne_only = true
 tint = Color(1, 0.6, 0.1, 1)
 effect = SubResource("Effect")
