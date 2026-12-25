@@ -1,0 +1,4 @@
+[gd_scene format=3 uid="uid://bbug7o5aeifd8"]
+
+[node name="RaidMode" type="Node3D" unique_id=1479988961]
+transform = Transform3D(1.0000001, 0, 0, 0, 1, 0, 0, 0, 1.0000001, 0, 0, 0)

@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="Environment_preview"]
+background_mode = 1
+background_color = Color(0.08, 0.13, 0.21, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.55, 0.65, 0.8, 1)
+
+[sub_resource type="BoxMesh" id="Box_base"]
+size = Vector3(3, 0.4, 3)
+
+[sub_resource type="StandardMaterial3D" id="Material_marker"]
+albedo_color = Color(1, 0.42, 0.13, 1)
+
+[sub_resource type="BoxMesh" id="Box_marker"]
+material = SubResource("Material_marker")
+size = Vector3(0.8, 0.8, 0.8)
+
+[node name="Preview" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 4, 7)
+rotation_degrees = Vector3(-27, 0, 0)
+environment = SubResource("Environment_preview")
+current = true
+
+[node name="Light" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, -35, 0)
+
+[node name="Base" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.2, 0)
+rotation_degrees = Vector3(0, 25, 0)
+mesh = SubResource("Box_base")
+
+[node name="Marker" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.4, 0)
+rotation_degrees = Vector3(0, 25, 0)
+mesh = SubResource("Box_marker")
