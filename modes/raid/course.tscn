@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://world/obstacles/wall.tscn" id="0"]
+
+[ext_resource type="PackedScene" path="res://world/obstacles/hurdle.tscn" id="1"]
+
+[ext_resource type="PackedScene" path="res://world/obstacles/beam.tscn" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Deck"]
+albedo_color = Color(0.18, 0.22, 0.29, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Deck"]
+material = SubResource("Mat_Deck")
+size = Vector3(8, 0.6, 104)
+
+[sub_resource type="BoxShape3D" id="Shape_Deck"]
+size = Vector3(8, 0.6, 104)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Stripe"]
+albedo_color = Color(0.75, 0.83, 0.9, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Stripe"]
+material = SubResource("Mat_Stripe")
+size = Vector3(0.085, 0.02, 104)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Finish"]
+albedo_color = Color(0.2, 1, 0.55, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Finish"]
+material = SubResource("Mat_Finish")
+size = Vector3(8, 0.03, 0.6)
+
+[node name="Course" type="Node3D"]
+
+[node name="Roof" type="StaticBody3D" parent="."]
+position = Vector3(0, -0.3, -44)
+
+[node name="Collision" type="CollisionShape3D" parent="Roof"]
+shape = SubResource("Shape_Deck")
+
+[node name="Deck" type="MeshInstance3D" parent="Roof"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("Mesh_Deck")
+
+[node name="Left" type="MeshInstance3D" parent="."]
+position = Vector3(-1.25, 0, -44)
+mesh = SubResource("Mesh_Stripe")
+
+[node name="Right" type="MeshInstance3D" parent="."]
+position = Vector3(1.25, 0, -44)
+mesh = SubResource("Mesh_Stripe")
+
+[node name="Finish" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, -90)
+mesh = SubResource("Mesh_Finish")
+
+[node name="Obstacles" type="Node3D" parent="."]
+
+[node name="Wall" parent="Obstacles" instance=ExtResource("0")]
+position = Vector3(0, 0, -22)
+
+[node name="Hurdle" parent="Obstacles" instance=ExtResource("1")]
+position = Vector3(0, 0, -40)
+
+[node name="Beam" parent="Obstacles" instance=ExtResource("2")]
+position = Vector3(0, 0, -58)
+
+[node name="LeftWall" parent="Obstacles" instance=ExtResource("0")]
+position = Vector3(-2.5, 0, -77)
+
+[node name="RightWall" parent="Obstacles" instance=ExtResource("0")]
+position = Vector3(2.5, 0, -77)
+
+

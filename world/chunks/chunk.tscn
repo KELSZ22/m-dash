@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/chunks/chunk.gd" id="1"]
+
+[sub_resource type="BoxShape3D" id="Floor"]
+size = Vector3(8, 0.6, 20)
+
+[node name="Chunk" type="Node3D"]
+script = ExtResource("1")
+
+[node name="RoofBody" type="StaticBody3D" parent="."]
+
+[node name="Floor" type="CollisionShape3D" parent="RoofBody"]
+position = Vector3(0, -0.3, 0)
+shape = SubResource("Floor")

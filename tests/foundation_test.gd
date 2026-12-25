@@ -18,7 +18,7 @@ func _initialize() -> void:
 		return
 	var main := scene.instantiate() as Node3D
 	var valid := main.transform == Transform3D.IDENTITY and main.has_node("RaidMode")
-	valid = valid and main.get_node_or_null("Preview/Camera3D") is Camera3D
+	valid = valid and main.get_node_or_null("FollowCamera") is Camera3D
 	valid = valid and ProjectSettings.get_setting("display/window/size/viewport_width") == 720
 	valid = valid and ProjectSettings.get_setting("display/window/size/viewport_height") == 1280
 	valid = valid and ProjectSettings.get_setting("display/window/handheld/orientation") == DisplayServer.SCREEN_PORTRAIT

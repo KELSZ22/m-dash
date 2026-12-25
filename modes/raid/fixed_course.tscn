@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://raid_mode.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://features/player/runner.tscn" id="2"]
+[ext_resource type="Script" path="res://features/camera/follow_camera.gd" id="3"]
+[ext_resource type="Script" path="res://core/input/runner_input.gd" id="4"]
+[ext_resource type="Script" path="res://modes/raid/main.gd" id="5"]
+[ext_resource type="PackedScene" path="res://modes/raid/course.tscn" id="6"]
+
+[sub_resource type="Environment" id="Sky"]
+background_mode = 1
+background_color = Color(0.21, 0.34, 0.53, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.65, 0.72, 0.85, 1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("5")
+
+[node name="RaidMode" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Course" parent="." instance=ExtResource("6")]
+
+[node name="Runner" parent="." instance=ExtResource("2")]
+
+[node name="FollowCamera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+current = true
+environment = SubResource("Sky")
+script = ExtResource("3")
+target = NodePath("../Runner")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, -35, 0)
+
+[node name="RunnerInput" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Restart" type="Button" parent="Overlay"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -125.0
+offset_right = 125.0
+offset_top = -52.0
+offset_bottom = 52.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 36
+text = "Restart"

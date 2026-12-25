@@ -1,0 +1,124 @@
+class_name ParkourController
+extends Node
+
+const Player = preload("res://features/player/runner.gd")
+const Ability = preload("parkour_ability.gd")
+const Effect = preload("ability_effect.gd")
+const Score = preload("res://features/scoring/style_score.gd")
+const KEYS := [&"activate_ability", &"ability_two", &"ability_three"]
+
+signal activated(ability: Ability)
+signal ended(ability: Ability, cancelled: bool)
+
+@export var player: Player
+@export var slot_one: Ability
+@export var slot_two: Ability
+@export var slot_three: Ability
+@export_range(0, 100) var regeneration: float = 8.0
+var slots: Array[Ability] = [null, null, null]
+var cooldowns: Array[float] = [0.0, 0.0, 0.0]
+var energy: float = 100.0
+var score := Score.new()
+var active: Ability
+var remaining: float = 0.0
+
+
+func _ready() -> void:
+	player.state_changed.connect(_on_state)
+	player.hazard_contact.connect(_on_contact)
+	for index in 3:
+		if not equip(index, [slot_one, slot_two, slot_three][index]):
+			push_warning("Invalid or duplicate ability in slot %d" % (index + 1))
+
+
+func equip(index: int, ability: Ability) -> bool:
+	if index < 0 or index >= 3 or active or cooldowns[index] > 0:
+		return false
+	if ability:
+		if ability.id.is_empty() or not ability.effect or ability.duration <= 0:
+			return false
+		for other in 3:
+			if other != index and slots[other] and slots[other].id == ability.id:
+				return false
+	slots[index] = ability
+	return true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"cancel_ability"):
+		cancel()
+	for index in 3:
+		if event.is_action_pressed(KEYS[index]):
+			activate(index)
+
+
+func can_activate(index: int) -> bool:
+	if active or index < 0 or index >= 3 or cooldowns[index] > 0:
+		return false
+	var ability := slots[index]
+	if not ability or energy < ability.energy_cost:
+		return false
+	if player.state == Player.State.SLIDING or player.state == Player.State.STOPPED:
+		return false
+	return not ability.airborne_only or player.state == Player.State.AIRBORNE
+
+
+func activate(index: int) -> bool:
+	if not can_activate(index):
+		return false
+	active = slots[index]
+	energy -= active.energy_cost
+	cooldowns[index] = active.cooldown
+	remaining = active.duration
+	active.effect.begin(player)
+	activated.emit(active)
+	return true
+
+
+func cancel() -> void:
+	if active:
+		_end(true)
+
+
+func _end(cancelled: bool) -> void:
+	var ability := active
+	active = null
+	remaining = 0
+	ability.effect.finish(player)
+	if not cancelled:
+		score.award(ability.style_points, ability.score_modifier)
+	ended.emit(ability, cancelled)
+
+
+func _on_state(state: Player.State) -> void:
+	if state == Player.State.STOPPED:
+		cancel()
+	elif active and active.airborne_only and state != Player.State.AIRBORNE:
+		cancel()
+
+
+func _on_contact(body: PhysicsBody3D) -> void:
+	if active and active.effect.contact != Effect.Contact.NORMAL:
+		player.pass_hazard(body)
+		if active.effect.contact == Effect.Contact.ABSORB_ONCE:
+			_end(false)
+
+
+func reward_style(points: int) -> void:
+	if player.state != Player.State.STOPPED:
+		score.award(points, active.effect.style_multiplier if active else 1)
+
+
+func _physics_process(delta: float) -> void:
+	if player.state == Player.State.STOPPED:
+		return
+	score.advance(delta)
+	energy = minf(100.0, energy + regeneration * delta)
+	for index in 3:
+		if cooldowns[index] > 0:
+			var left := cooldowns[index] - delta
+			cooldowns[index] = left if left > 0.000001 else 0.0
+	if active:
+		remaining -= delta
+		if remaining <= 0.000001:
+			_end(false)

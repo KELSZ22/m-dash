@@ -1,0 +1,109 @@
+extends SceneTree
+
+const MAIN = preload("res://modes/raid/main.tscn")
+const Raid = preload("res://modes/raid/raid_run.gd")
+const Profile = preload("res://world/chunks/default_course.tres")
+const Planner = preload("res://world/chunks/route_planner.gd")
+const Movement = preload("res://features/player/movement_config.gd")
+const Player = preload("res://features/player/runner.gd")
+const ROWS := 1200
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _fail(label: String) -> void:
+	push_error(label)
+	quit(1)
+
+
+func _plans() -> bool:
+	var movement := Movement.new()
+	var early := 0
+	var late := 0
+	var variants := {}
+	for course_seed in 100:
+		var a := Planner.new(Profile, course_seed, movement)
+		var b := Planner.new(Profile, course_seed, movement)
+		var previous := 0
+		for index in 200:
+			var row := a.next()
+			var replay := b.next()
+			if row.lane != replay.lane or row.roof != replay.roof or row.hazards != replay.hazards:
+				return false
+			if not Planner.reachable(previous, row.lane, movement) or row.hazards[row.lane + 1] != -1:
+				return false
+			if index == 0:
+				variants[Vector2i(row.lane, row.roof)] = true
+			if row.hazards.count(-1) == 1:
+				if index < 10:
+					early += 1
+				elif index >= 190:
+					late += 1
+			previous = row.lane
+	movement.speed = 25
+	movement.lane_speed = 20
+	var fast := Planner.new(Profile, 123, movement)
+	if fast.next().lane != 0:
+		return false
+	movement.lane_speed = 1
+	var slow := Planner.new(Profile, 123, movement)
+	for index in 100:
+		if slow.next().lane != 0:
+			return false
+	return late > early and variants.size() > 1
+
+
+func _run() -> void:
+	if not _plans():
+		return _fail("Seed replay, progression or route validation")
+	print("20,000 rows validated and replayed")
+	var game := MAIN.instantiate() as Raid
+	root.add_child(game)
+	current_scene = game
+	for tick in 100:
+		await physics_frame
+	if game.runner.state != Player.State.STOPPED or game.coins != 0:
+		return _fail("Missed opening wall or awarded off-lane coins")
+	game.get_node("Overlay/Restart").pressed.emit()
+	await scene_changed
+	game = current_scene as Raid
+	var stream := game.course
+	var ids := stream.chunks.duplicate()
+	var initial_nodes := get_node_count()
+	var baseline := 0
+	var peak := 0
+	var index := 0
+	var steps := 0
+	while index < ROWS:
+		await physics_frame
+		steps += 1
+		var runner := game.runner
+		if runner.state == Player.State.STOPPED or steps > ROWS * 130 or runner.position.y < -0.1:
+			return _fail("Route failed at row %d, position %s" % [index, runner.position])
+		var chunk := stream.chunks[index % stream.CAPACITY]
+		if runner.lane != chunk.row.lane:
+			runner.command(&"move_left" if runner.lane > chunk.row.lane else &"move_right")
+		if runner.position.z > chunk.position.z - 6.0:
+			continue
+		index += 1
+		if game.coins != index * 3 or stream.chunks != ids or get_node_count() != initial_nodes:
+			return _fail("Pool or pickup failure at %d with %d coins" % [index, game.coins])
+		if index % 300 == 0:
+			print("Row ", index, " memory ", OS.get_static_memory_usage())
+		if index == 30:
+			baseline = OS.get_static_memory_usage()
+		if index >= 30:
+			peak = maxi(peak, OS.get_static_memory_usage())
+	if stream.recycled < ROWS - 2 or game.distance_offset < 5000:
+		return _fail("Recycling or origin shift failed")
+	print("Rows=", index, " recycles=", stream.recycled, " coins=", game.coins,
+			" nodes=", initial_nodes, " memory bytes baseline/peak/end=", baseline,
+			"/", peak, "/", OS.get_static_memory_usage())
+	if peak - baseline > 2097152:
+		return _fail("Memory increased by more than 2 MiB after warmup")
+	print("World tests passed")
+	quit(0)
+
+

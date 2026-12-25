@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ParkourAbility" format=3 uid="uid://dffcn0hrugjm0"]
+
+[ext_resource type="Script" uid="uid://dnwlj5r0sqk1c" path="res://features/parkour/parkour_ability.gd" id="1"]
+[ext_resource type="Script" uid="uid://3503wmerahs1" path="res://features/parkour/ability_effect.gd" id="2"]
+
+[sub_resource type="Resource" id="Effect"]
+script = ExtResource("2")
+style_multiplier = 2
+
+[resource]
+script = ExtResource("1")
+id = &"combo_surge"
+display_name = "Combo Surge"
+animation_key = &"combo_surge"
+energy_cost = 25
+cooldown = 6
+duration = 3
+tint = Color(1, 0.35, 0.55, 1)
+effect = SubResource("Effect")

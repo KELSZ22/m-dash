@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Gold"]
+albedo_color = Color(1, 0.75, 0.04, 1)
+emission_enabled = true
+emission = Color(0.45, 0.23, 0, 1)
+
+[sub_resource type="CylinderMesh" id="Disc"]
+material = SubResource("Gold")
+top_radius = 0.32
+bottom_radius = 0.32
+height = 0.12
+radial_segments = 12
+
+[sub_resource type="SphereShape3D" id="Trigger"]
+radius = 0.4
+
+[node name="Coin" type="Area3D"]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="Disc" type="MeshInstance3D" parent="."]
+rotation_degrees = Vector3(90, 15, 0)
+mesh = SubResource("Disc")
+
+[node name="Trigger" type="CollisionShape3D" parent="."]
+shape = SubResource("Trigger")

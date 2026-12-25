@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Beam"]
+albedo_color = Color(0.64, 0.35, 1, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Beam"]
+material = SubResource("Mat_Beam")
+size = Vector3(7.6, 2.2, 1)
+
+[sub_resource type="BoxShape3D" id="Shape_Beam"]
+size = Vector3(7.6, 2.2, 1)
+
+[node name="Beam" type="StaticBody3D" groups=["hazard"]]
+collision_layer = 2
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 2.15, 0)
+shape = SubResource("Shape_Beam")
+
+[node name="Beam" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.15, 0)
+mesh = SubResource("Mesh_Beam")
+

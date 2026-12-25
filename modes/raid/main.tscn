@@ -1,11 +1,154 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://raid_mode.tscn" id="1_raid"]
-[ext_resource type="PackedScene" path="res://modes/raid/preview.tscn" id="2_preview"]
+[ext_resource type="PackedScene" path="res://raid_mode.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://features/player/runner.tscn" id="2"]
+[ext_resource type="Script" path="res://features/camera/follow_camera.gd" id="3"]
+[ext_resource type="Script" path="res://core/input/runner_input.gd" id="4"]
+[ext_resource type="Script" path="res://modes/raid/raid_run.gd" id="5"]
+[ext_resource type="Script" path="res://world/chunks/course_stream.gd" id="6"]
+
+[ext_resource type="Script" path="res://features/parkour/parkour_controller.gd" id="7"]
+[ext_resource type="Resource" path="res://features/parkour/abilities/air_spin.tres" id="8"]
+[ext_resource type="Resource" path="res://features/parkour/abilities/phantom_dash.tres" id="9"]
+[ext_resource type="Resource" path="res://features/parkour/abilities/flow_shield.tres" id="10"]
+[ext_resource type="Script" path="res://ui/hud/ability_hud.gd" id="11"]
+[ext_resource type="Script" path="res://features/parkour/ability_visual.gd" id="12"]
+
+[sub_resource type="StandardMaterial3D" id="Glow"]
+resource_local_to_scene = true
+shading_mode = 0
+
+[sub_resource type="TorusMesh" id="Ring"]
+inner_radius = 0.75
+outer_radius = 0.82
+rings = 24
+ring_segments = 6
+
+[sub_resource type="Environment" id="Sky"]
+background_mode = 1
+background_color = Color(0.21, 0.34, 0.53, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.65, 0.72, 0.85, 1)
 
 [node name="Main" type="Node3D"]
+script = ExtResource("5")
 
-[node name="RaidMode" parent="." instance=ExtResource("1_raid")]
+[node name="RaidMode" parent="." instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Preview" parent="." instance=ExtResource("2_preview")]
+[node name="Course" type="Node3D" parent="."]
+script = ExtResource("6")
+course_seed = 7403
+
+[node name="Runner" parent="." instance=ExtResource("2")]
+
+[node name="FollowCamera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+current = true
+environment = SubResource("Sky")
+script = ExtResource("3")
+target = NodePath("../Runner")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-50, -35, 0)
+
+[node name="RunnerInput" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Restart" type="Button" parent="Overlay"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -125.0
+offset_right = 125.0
+offset_top = -52.0
+offset_bottom = 52.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 36
+text = "Restart"
+
+[node name="Coins" type="Label" parent="Overlay"]
+offset_left = 30.0
+offset_top = 46.0
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 38
+text = "Coins  0"
+
+[node name="Parkour" type="Node" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("7")
+player = NodePath("../Runner")
+slot_one = ExtResource("8")
+slot_two = ExtResource("9")
+slot_three = ExtResource("10")
+
+[node name="AbilityVisual" type="MeshInstance3D" parent="Runner" node_paths=PackedStringArray("controller")]
+position = Vector3(0, 0.85, 0)
+mesh = SubResource("Ring")
+material_override = SubResource("Glow")
+script = ExtResource("12")
+controller = NodePath("../../Parkour")
+
+[node name="AbilityHUD" type="VBoxContainer" parent="Overlay" node_paths=PackedStringArray("controller")]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -216.0
+offset_right = -16.0
+offset_bottom = -24.0
+grow_vertical = 0
+theme_override_constants/separation = 10
+script = ExtResource("11")
+controller = NodePath("../../Parkour")
+
+[node name="Status" type="HBoxContainer" parent="Overlay/AbilityHUD"]
+theme_override_constants/separation = 12
+
+[node name="Style" type="Label" parent="Overlay/AbilityHUD/Status"]
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 24
+theme_override_constants/outline_size = 6
+
+[node name="Energy" type="ProgressBar" parent="Overlay/AbilityHUD/Status"]
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 26
+
+[node name="Cancel" type="Button" parent="Overlay/AbilityHUD/Status"]
+custom_minimum_size = Vector2(154, 74)
+action_mode = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "X  Cancel"
+
+[node name="Slots" type="HBoxContainer" parent="Overlay/AbilityHUD"]
+theme_override_constants/separation = 8
+
+[node name="Slot1" type="Button" parent="Overlay/AbilityHUD/Slots"]
+custom_minimum_size = Vector2(0, 108)
+size_flags_horizontal = 3
+action_mode = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+
+[node name="Slot2" type="Button" parent="Overlay/AbilityHUD/Slots"]
+custom_minimum_size = Vector2(0, 108)
+size_flags_horizontal = 3
+action_mode = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+
+[node name="Slot3" type="Button" parent="Overlay/AbilityHUD/Slots"]
+custom_minimum_size = Vector2(0, 108)
+size_flags_horizontal = 3
+action_mode = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)

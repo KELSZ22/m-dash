@@ -1,4 +1,7 @@
 [gd_scene format=3 uid="uid://bbug7o5aeifd8"]
 
+[ext_resource type="Script" uid="uid://dagmf3o2fn4rj" path="res://raid_mode.gd" id="1_7wxow"]
+
 [node name="RaidMode" type="Node3D" unique_id=1479988961]
-transform = Transform3D(1.0000001, 0, 0, 0, 1, 0, 0, 0, 1.0000001, 0, 0, 0)
+transform = Transform3D(1.0000001, 0, 0, 0, 1, 0, 0, 0, 1.0000001, -0.055358887, 1.435894, 0)
+script = ExtResource("1_7wxow")
