@@ -4,6 +4,7 @@ extends CharacterBody3D
 const Config = preload("movement_config.gd")
 enum State { RUNNING, AIRBORNE, SLIDING, STOPPED }
 
+signal landed(impact_speed: float)
 signal hazard_contact(body: PhysicsBody3D)
 signal state_changed(state: State)
 
@@ -73,6 +74,7 @@ func _physics_process(delta: float) -> void:
 				remove_collision_exception_with(body)
 			_passed.remove_at(i)
 	velocity.y -= movement.gravity * delta
+	var impact_speed := maxf(0.0, -velocity.y)
 	move_and_slide()
 	for index in get_slide_collision_count():
 		var hit := get_slide_collision(index)
@@ -84,6 +86,7 @@ func _physics_process(delta: float) -> void:
 				return
 	if state == State.AIRBORNE and is_on_floor():
 		_set_state(State.RUNNING)
+		landed.emit(impact_speed)
 	elif state == State.RUNNING and not is_on_floor():
 		_set_state(State.AIRBORNE)
 

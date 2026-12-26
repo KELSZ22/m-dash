@@ -2,8 +2,9 @@ extends MeshInstance3D
 
 const Controller = preload("parkour_controller.gd")
 const Ability = preload("parkour_ability.gd")
+const RunnerAnimation = preload("res://features/player/runner_animation.gd")
 @export var controller: Controller
-var _visual: Node3D
+var _visual: RunnerAnimation
 
 
 func _ready() -> void:
@@ -14,6 +15,11 @@ func _ready() -> void:
 
 
 func _begin(ability: Ability) -> void:
+	if ability.animation_key == &"front_flip":
+		_visual.start_stunt(&"FrontFlip", ability.duration)
+		# Keep the somersault silhouette clear on the portrait gameplay camera.
+		hide()
+		return
 	var material := material_override as StandardMaterial3D
 	material.albedo_color = ability.tint
 	show()
@@ -30,5 +36,7 @@ func _process(_delta: float) -> void:
 
 
 func _finish(_ability: Ability, _cancelled: bool) -> void:
+	if _ability.animation_key == &"front_flip":
+		_visual.end_stunt()
 	_visual.rotation.y = 0
 	hide()

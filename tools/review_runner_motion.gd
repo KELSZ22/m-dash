@@ -1,72 +1,56 @@
-## Render actual gameplay and side-view animation samples without modifying assets.
-## Godot --path . --script tools/review_runner_motion.gd
+## Godot --path . --fixed-fps 60 --script tools/review_runner_motion.gd
+## One controller-driven action per sheet. 72 frames in row-major order.
 extends SceneTree
 
 const Raid = preload("res://modes/raid/raid_run.gd")
+const MAIN = preload("res://modes/raid/main.tscn")
+const OUTPUT := "res://.godot/impact_review/"
+
 
 func _initialize() -> void:
 	Raid.save_path = ""
-	_run.call_deferred()
+	_capture.call_deferred()
 
 
-func _run() -> void:
-	var game := load("res://modes/raid/main.tscn").instantiate() as Raid
+func _capture() -> void:
+	DirAccess.make_dir_recursive_absolute(OUTPUT)
+	for action in [&"jump", &"slide"]:
+		for view in ["side", "front", "rear", "gameplay"]:
+			await _sequence(action, view)
+	quit()
+
+
+func _sequence(action: StringName, view: String) -> void:
+	var game := MAIN.instantiate() as Raid
 	root.add_child(game)
 	current_scene = game
-	await physics_frame
-	var runner := game.runner
-	runner.set_physics_process(false)
-	game.set_physics_process(false)
-	var visual: Node3D = runner.get_node("Visual")
-	visual.set_physics_process(false)
-	visual.tree.active = false
-	visual.animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	game.get_node("FollowCamera").set_physics_process(false)
-	game.get_node("Overlay").hide()
-	game.get_node("Course").hide()
 	var camera := game.get_node("FollowCamera") as Camera3D
-	DirAccess.make_dir_recursive_absolute("res://.godot/animation_review")
-	for clip in ["Run", "SlideEnter", "SlideLoop", "SlideExit", "Jump", "Land"]:
-		for phase in [0.0, .25, .5, .75]:
-			visual.animator.play("athletic/" + clip)
-			visual.animator.seek(phase * visual.motion_library.get_animation(clip).length, true)
-			for view in ["rear", "side"]:
-				if view == "rear":
-					camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-					camera.position = runner.position + Vector3(0, 3.8, 6.2)
-					camera.rotation_degrees = Vector3(-16, 0, 0)
-				else:
-					camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-					camera.size = 3.8
-					camera.position = runner.position + Vector3(3.0, 1.1, .7)
-					camera.look_at(runner.position + Vector3(0, .8, 0))
-				await process_frame
-				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png("res://.godot/animation_review/%s_%s_%02d.png" % [clip, view, int(phase * 100)])
-	# Exercise real controller-driven transitions with the portrait gameplay camera.
-	visual.animator.stop()
-	visual.tree.active = true
-	visual.playback.start(&"Run")
-	visual.set_physics_process(true)
-	runner.collision_mask = 1
-	runner.set_physics_process(true)
-	game.set_physics_process(true)
-	game.get_node("Course").show()
-	game.get_node("FollowCamera").set_physics_process(true)
-	game.get_node("Overlay").show()
-	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	camera.rotation_degrees = Vector3(-16, 0, 0)
-	camera.position = runner.position + Vector3(0, 3.8, 6.2)
-	for frame in 140:
-		if frame == 16:
-			runner.command(&"slide")
-		if frame == 30:
-			runner.command(&"move_right")
-		if frame == 85:
-			runner.command(&"jump")
-		await physics_frame
-		if frame in [10, 18, 22, 30, 50, 64, 70, 78, 90, 115, 135]:
-			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://.godot/animation_review/live_%03d_%s.png" % [frame, visual.motion])
+	var size := Vector2i(225, 400) if view == "gameplay" else Vector2i(225, 272)
+	root.size = size
+	if view != "gameplay":
+		game.get_node("Overlay").hide()
+		game.course.hide()
+		camera.set_physics_process(false)
+		camera.set_orthogonal(2.52, .05, 5.0)
+	else:
+		# Clear the opening wall without changing the real collision mask.
+		game.runner.command(&"move_right")
+		for tick in 15:
+			await physics_frame
+	var sheet := Image.create_empty(size.x * 9, size.y * 8, false, Image.FORMAT_RGB8)
+	for i in 72:
+		await process_frame
+		if i == 6:
+			game.runner.command(action)
+		if view != "gameplay":
+			var center := game.runner.global_position + Vector3.UP * .93
+			var axis := Vector3.RIGHT if view == "side" else (Vector3.FORWARD if view == "front" else Vector3.BACK)
+			camera.global_position = center + axis * 3.0
+			camera.look_at(center)
+		await RenderingServer.frame_post_draw
+		var frame := root.get_texture().get_image()
+		frame.convert(Image.FORMAT_RGB8)
+		sheet.blit_rect(frame, Rect2i(Vector2i.ZERO, size), Vector2i(i % 9, floori(i / 9.0)) * size)
+	sheet.save_jpg(OUTPUT + action + "_" + view + ".jpg", .96)
 	game.loadout.path = ""
-	quit()
+	game.free()

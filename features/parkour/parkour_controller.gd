@@ -62,7 +62,23 @@ func can_activate(index: int) -> bool:
 		return false
 	if player.state == Player.State.SLIDING or player.state == Player.State.STOPPED:
 		return false
+	if ability.minimum_airtime > 0.0 and _airtime_left() < ability.minimum_airtime:
+		return false
 	return not ability.airborne_only or player.state == Player.State.AIRBORNE
+
+
+func _airtime_left() -> float:
+	if player.state != Player.State.AIRBORNE or player.movement.gravity <= 0.0:
+		return 0.0
+	var query := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * .05,
+		player.global_position + Vector3.DOWN * 20.0, 1, [player.get_rid()])
+	var floor_hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+	if floor_hit.is_empty():
+		return 0.0
+	var height := maxf(0.0, player.global_position.y - (floor_hit.position as Vector3).y)
+	var gravity := player.movement.gravity
+	var vertical := player.velocity.y
+	return (vertical + sqrt(vertical * vertical + 2.0 * gravity * height)) / gravity
 
 
 func activate(index: int) -> bool:

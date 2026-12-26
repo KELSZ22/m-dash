@@ -1,5 +1,37 @@
 # Athletic runner animation
 
+The fifteen in-place clips include the [Front Flip stunt](front_flip.md).
+The existing skeleton and character appearance are unchanged.
+
+## Jump, landing and slide
+
+Runner records downward speed immediately before move_and_slide and emits
+landed only after an airborne body confirms floor contact. Animation and
+camera listen independently. JumpStart compresses during the initial lift
+without delaying input. JumpRise gives way to JumpApex near zero vertical
+velocity. Fall opens the legs and holds the contact pose if the ground is
+still below the runner. Walking off an edge enters Fall directly.
+
+| Contact speed | Reaction | Measured lowest pelvis |
+| --- | --- | --- |
+| Below 6 m/s | LandLight | 0.706 m |
+| 6 to below 12 m/s | LandNormal | 0.623 m |
+| 12 m/s and up | LandHeavy | 0.516 m |
+
+Runner/Visual exposes both speed boundaries, apex speed, action crossfade,
+landing duration and recovery duration. Recovery yields immediately to
+new gameplay actions. FollowCamera uses a single smooth downward pulse
+scaled by contact speed. Set landing_dip to zero to disable it. The default
+is 3.5 cm at 10 m/s with a 0.21 second return and no roll or FOV kick.
+
+SlideEnter lowers through a lunge into an asymmetric forward fold with
+one extended leg and a bracing hand outside the bent knee. SlideLoop
+stays below 0.724 m. SlideExit pulls the extended leg back before Recovery.
+The low collider engages immediately. The entry silhouette takes time to
+lower, so very late slides can visually overlap an obstacle. Ground
+clearance measurements use the flat course and do not test self-contact.
+The open fingers have no individual bones.
+
 The existing mesh, skin, rest skeleton, materials, keyboard actions and swipe
 recognizer are preserved. Animation is in place; `Runner` still owns displacement.
 The supplied Run / Entry / Lower / Slide / Hold / Exit / Recover / Run reference
@@ -7,8 +39,8 @@ informs the supported lunge, asymmetric low slide and recovery poses.
 
 ## Files and configuration
 
-- `assets/animations/runner_motion.tres`: nine skeletal clips baked at 60 samples
-  per second: Idle, Run, Sprint, Jump, Fall, Land, SlideEnter, SlideLoop, SlideExit.
+- `assets/animations/runner_motion.tres`: fifteen in-place clips. Jump and slide poses use
+  approximately 120 samples per second. Front Flip retains its 60 Hz bake.
   Only pelvis offsets and bone rotations are animated. There are no Root tracks,
   bone scale tracks, mesh edits, runtime sine oscillators or animation dependencies.
 - `features/player/runner_animation.gd`: an AnimationTree state machine created
@@ -32,8 +64,10 @@ informs the supported lunge, asymmetric low slide and recovery poses.
   lunge. Foot targets are solved again after pose blending to avoid floor arcs.
 - `tests/runner_animation_test.gd`: clip, skinned geometry and live integration
   checks using the project's existing SceneTree test style.
-- `tools/review_runner_motion.gd`: renders exact clip samples and controller-driven
-  portrait gameplay samples into the ignored `.godot/animation_review/` directory.
+- `tools/review_runner_motion.gd`: renders 72-frame sheets in the ignored
+  `.godot/impact_review/` directory at a fixed 60 fps. Orthographic views follow
+  the runner vertically and hide the course. The gameplay view uses the live
+  camera in the right lane with obstacles and HUD visible.
 
 Pause freezes both gameplay and animation. Game-over holds the last pose; scene
 reload resets all clocks. The movement state determines priority: airborne,
@@ -50,33 +84,30 @@ $godotExe = 'D:/Windows/Installers/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable
 & $godotExe --headless --path . --script tools/build_runner_animations.gd
 & $godotExe --headless --fixed-fps 60 --path . --script tests/runner_animation_test.gd
 # Also run foundation_test, runner_test, parkour_test, loadout_test,
-# economy_test and world_test in tests/ with the same headless options.
+# economy_test, camera_test, front_flip_test and world_test in tests/ with the same headless options.
 & $godotExe --path . --fixed-fps 60 --script tools/review_runner_motion.gd
 ```
 
-All seven suites passed. Checks cover loop seams, root-motion exclusion, planted
-foot drift, arm/leg opposition, skinned mesh floor clearance, live slide blends,
+All nine suites passed. Checks cover loop seams, root-motion exclusion, planted
+foot drift, arm/leg opposition, skinned mesh floor clearance, live jump and slide blends,
 speed changes, lane changes, jumping/landing, slide/ability conflicts, overhead
 clearance on both solid layers, pause/resume, collision stop and scene restart.
 Existing runner tests inject keyboard and synthetic touchscreen swipe events.
 The world regression validates/replays 20,000 planned rows and traverses 1,200
 rows with bounded chunks, coins, node count and memory.
 
-Measured Run stance drift is about 0.00185 m over the checked contact window.
-The held slide reaches about 0.741 m, inside the 0.76 m low collider. Baked Run
-soles can penetrate about 0.0022 m; geometry tests allow 0.005 m for numerical and
-skin deformation tolerance. These are sampled checks, not universal guarantees.
+The held slide reaches about 0.723 m, inside the 0.76 m low collider.
 
 Initial visual review exposed stale global transforms in offline authoring;
 direct composition of local poses fixed that. Geometry checks then exposed
 floor arcs during entry/recovery and live crossfades. Explicit ankle trajectories
-and bounded transition contact correction fixed the tested cases. Headless runs
-emit an existing Windows root certificate store warning; rendered runs succeed.
+and bounded transition contact correction fixed the tested cases. The world test emitted one Jolt job queue warning and completed.
 
 ## Outstanding review
 
 - The reference is adapted to the current character's proportions and low
-  collider; torso recline is deeper than the stick figure reference.
+  collider. The attached images supplied the poses because the three named
+  reference files were missing from assets/references.
 - The original rig has no finger joints, so its open hand shape is retained.
 - Jump/Fall currently use simple held airborne poses; they can receive further
   artistic polish without changing the controller or state graph.
@@ -88,3 +119,37 @@ emit an existing Windows root certificate store warning; rendered runs succeed.
 
 No commits, asset downloads, character appearance changes or project setting
 changes were made for this task. Pre-existing uncommitted files remain in place.
+
+## Parkour running posture V3
+
+The Blender A-pose has one bone per hand. During running the wrist turns the
+open palm inward and the leading elbow folds to bring the hand toward the
+upper chest. The rig has no finger articulation. Cyclic Hermite curves carry
+the swing through intermediate poses and match stance travel at contact.
+The slide endpoints inherit the new stride. The controller and camera are unchanged.
+
+On Runner/Visual, run and sprint lean default to 17.5 and 21.5 degrees. These
+values offset the baked torso motion above the pelvis. Lane lean defaults
+to 6 degrees and follows lateral velocity. Posture blend seconds controls
+the time to cover about 95% of the adjustment. Gaze stays aligned with
+the clip. Stride metres control playback speed relative to travel. Keep
+both at 5 for the authored foot lock. Blend seconds sets state crossfades.
+
+The editable FOOT, ARM and BODY tables in `tools/build_runner_animations.gd`
+use 30 fps source frames, with four baked samples per frame. Frame 0 starts
+on the right foot, 4 compresses, 8 passes and 12 drives into flight. Frame
+16 mirrors the contact and 32 closes the loop. The slide uses the left-foot
+support pose. At 10 m/s gameplay advances 32 source frames in half a second.
+
+The supplied images guided the poses. The written timing table takes precedence
+over the conflicting frame 16 caption. Godot measured pelvis-to-neck slant
+of 16.31?19.19 degrees for Run and 19.86?22.77 degrees for Sprint.
+Minimum sampled sole clearance exceeded 2.9 mm across 256 intervals per
+clip. Planted right ankle drift along the travel axis stayed below 1 mm
+at the baked keys. Lateral lane shifts have no separate foot locking.
+
+Render with `--path . --fixed-fps 64 --script tools/review_posture.gd -- v3`.
+The four 8 by 4 image sheets in `.godot/posture/` show matching frames
+from the side, front, rear and actual chase camera. The capture tick rate
+only applies to the review script. The scenery resets when replaying
+the gameplay segment. Physical Android testing remains outstanding.

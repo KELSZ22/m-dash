@@ -18,7 +18,8 @@ var catalog: Array[Ability] = [
 	preload("res://features/parkour/abilities/flow_shield.tres"),
 	preload("res://features/parkour/abilities/air_boost.tres"),
 	preload("res://features/parkour/abilities/time_shift.tres"),
-	preload("res://features/parkour/abilities/combo_surge.tres")]
+	preload("res://features/parkour/abilities/combo_surge.tres"),
+	preload("res://features/parkour/abilities/front_flip.tres")]
 var slots: Array[Ability] = []
 var path: String
 

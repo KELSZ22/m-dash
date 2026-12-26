@@ -53,6 +53,8 @@ func _refresh() -> void:
 			detail = "Active %.1fs" % controller.remaining
 		elif controller.cooldowns[index] > 0:
 			detail = "Wait %.1fs" % controller.cooldowns[index]
+		elif ability.minimum_airtime > 0.0:
+			detail = "Early air / %d" % ability.energy_cost
 		elif ability.airborne_only:
 			detail = "Air / %d" % ability.energy_cost
 		button.text = "%s  %s\n%s" % [LABELS[index], ability.display_name, detail]

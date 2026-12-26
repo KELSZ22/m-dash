@@ -14,5 +14,7 @@ const Effect = preload("ability_effect.gd")
 @export var score_modifier: float = 1.0
 @export var style_points: int = 50
 @export var airborne_only: bool
+## Required time until the floor, including a visual recovery margin.
+@export_range(0, 2.0) var minimum_airtime: float = 0.0
 @export var tint: Color = Color.CYAN
 @export var effect: Effect

@@ -3,8 +3,9 @@ extends Node3D
 
 const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
-const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"Jump", &"Fall",
-	&"Land", &"SlideEnter", &"SlideLoop", &"SlideExit"]
+const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
+const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
+	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideLoop", &"SlideExit", &"FrontFlip"]
 
 # Replace bindings and the library together when changing character rigs.
 @export var player_path: NodePath = ^"Model/AnimationPlayer"
@@ -14,11 +15,30 @@ const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"Jump", &"Fall",
 @export_range(.01, 100.0) var sprint_stride_metres: float = 5.0
 @export_range(1.0, 30.0) var sprint_threshold: float = 12.0
 @export_range(.01, .3) var blend_seconds: float = .08
-@export_range(.01, .3) var landing_seconds: float = .14
+@export_range(.01, .3) var landing_seconds: float = .105
+@export_range(.04, .2) var recovery_seconds: float = .08
+@export_range(.005, .08) var action_blend_seconds: float = .032
+@export_range(0.0, 10.0) var light_impact_speed: float = 6.0
+@export_range(10.0, 30.0) var heavy_impact_speed: float = 12.0
+@export_range(.5, 3.0) var apex_speed: float = 1.55
 @export var leg_bones: PackedStringArray = ["Thigh.L", "Shin.L", "Foot.L", "Thigh.R", "Shin.R", "Foot.R"]
 @export_range(.05, .4) var foot_forward_length: float = .20
 @export_range(.02, .2) var foot_heel_length: float = .08
 @export_range(.0, .04) var sole_clearance: float = .025
+
+@export_group("Running posture")
+@export_range(14.0, 30.0) var run_lean_degrees: float = 17.5
+@export_range(16.0, 32.0) var sprint_lean_degrees: float = 21.5
+@export_range(0.0, 10.0) var lane_lean_degrees: float = 6.0
+@export_range(.03, .4) var posture_blend_seconds: float = .12
+@export var spine_bone: StringName = &"Spine"
+@export var head_bone: StringName = &"Head"
+
+var _impact: StringName = &""
+var _spine: int
+var _head: int
+var _pitch_offset: float = 0.0
+var _bank: float = 0.0
 
 @onready var body: MeshInstance3D = get_node(body_path)
 @onready var animator: AnimationPlayer = get_node(player_path)
@@ -34,13 +54,19 @@ var _contact_remaining: float = 0.0
 var _skeleton: Skeleton3D
 var _legs: Array[Vector3i] = []
 var _sole_probes: Array[PackedVector3Array] = []
+var _stunt_clip: StringName = &""
+var _stunt_duration: float = 0.0
+var _stunt_remaining: float = 0.0
 
 
 func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority + 1
+	runner.landed.connect(_on_landed)
 	animator.stop()
 	animator.add_animation_library(&"athletic", motion_library)
 	_skeleton = body.get_node(body.skeleton) as Skeleton3D
+	_spine = _skeleton.find_bone(spine_bone)
+	_head = _skeleton.find_bone(head_bone)
 	_bind_feet()
 	var machine := AnimationNodeStateMachine.new()
 	for i in STATES.size():
@@ -59,6 +85,9 @@ func _ready() -> void:
 				continue
 			var transition := AnimationNodeStateMachineTransition.new()
 			transition.xfade_time = blend_seconds
+			if to in LANDINGS or to in [&"Recovery", &"JumpStart", &"JumpRise", &"JumpApex",
+					&"Fall", &"SlideEnter", &"SlideLoop", &"SlideExit"] or from == &"Recovery":
+				transition.xfade_time = action_blend_seconds
 			var curve := Curve.new()
 			curve.add_point(Vector2.ZERO, 0.0, 0.0)
 			curve.add_point(Vector2.ONE, 0.0, 0.0)
@@ -86,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	var next := _desired_motion()
 	if next != motion:
-		if next in [&"SlideEnter", &"SlideExit"] or motion == &"SlideExit":
+		if next in LANDINGS or next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion == &"Recovery":
 			_contact_remaining = blend_seconds + .04
 		motion = next
 		_elapsed = 0.0
@@ -101,12 +130,54 @@ func _physics_process(delta: float) -> void:
 		motion_library.get_animation(&"SlideEnter").length / runner.movement.slide_entry_seconds)
 	tree.set("parameters/SlideExit/Rate/scale",
 		motion_library.get_animation(&"SlideExit").length / runner.movement.slide_recovery_seconds)
-	tree.set("parameters/Land/Rate/scale", motion_library.get_animation(&"Land").length / landing_seconds)
+	if motion in LANDINGS:
+		tree.set("parameters/%s/Rate/scale" % motion, motion_library.get_animation(motion).length / landing_seconds)
+	tree.set("parameters/Recovery/Rate/scale", motion_library.get_animation(&"Recovery").length / recovery_seconds)
+	if _stunt_remaining > 0.0:
+		tree.set("parameters/FrontFlip/Rate/scale", motion_library.get_animation(&"FrontFlip").length / _stunt_duration)
 	tree.advance(delta)
+	_apply_posture(delta)
+	_stunt_remaining = maxf(0.0, _stunt_remaining - delta)
 	if _contact_remaining > 0.0 and runner.is_on_floor():
 		_keep_feet_above_floor()
 		_contact_remaining -= delta
 	_previous_state = runner.state
+
+
+func _apply_posture(delta: float) -> void:
+	if _spine < 0 or _head < 0:
+		return
+	var pitch := 0.0
+	var bank := 0.0
+	if motion == &"Run" or motion == &"Sprint":
+		# Preserve the clip's phase-dependent pitch around its authored mean.
+		pitch = sprint_lean_degrees - 21.5 if motion == &"Sprint" else run_lean_degrees - 17.5
+		bank = lane_lean_degrees * clampf(runner.velocity.x / runner.movement.lane_speed, -1.0, 1.0)
+	var weight := 1.0 - exp(-3.0 * delta / posture_blend_seconds)
+	_pitch_offset = lerpf(_pitch_offset, pitch, weight)
+	_bank = lerpf(_bank, bank, weight)
+	if absf(_pitch_offset) + absf(_bank) < .001:
+		return
+	# Model faces local +Z. Positive roll tips towards world right.
+	# Rotate above the pelvis so neither planted ankle nor collision body moves.
+	var gaze := _bone_pose(_head).basis.get_rotation_quaternion()
+	var rotation := Quaternion(Vector3.BACK, deg_to_rad(_bank)) * Quaternion(
+		Vector3.RIGHT, deg_to_rad(_pitch_offset))
+	_set_bone_rotation(_spine, rotation * _bone_pose(_spine).basis.get_rotation_quaternion())
+	_set_bone_rotation(_head, gaze)
+
+
+func start_stunt(clip: StringName, seconds: float) -> void:
+	if clip != &"FrontFlip" or seconds <= 0.0 or runner.state != Player.State.AIRBORNE:
+		return
+	_stunt_clip = clip
+	_stunt_duration = seconds
+	_stunt_remaining = seconds
+
+
+func end_stunt() -> void:
+	_stunt_remaining = 0.0
+	_stunt_clip = &""
 
 
 func _bind_feet() -> void:
@@ -168,9 +239,30 @@ func _keep_feet_above_floor() -> void:
 		_set_bone_rotation(bones.z, foot.basis.get_rotation_quaternion())
 
 
+func _on_landed(speed: float) -> void:
+	_impact = &"LandNormal"
+	if speed < light_impact_speed:
+		_impact = &"LandLight"
+	elif speed >= heavy_impact_speed:
+		_impact = &"LandHeavy"
+
+
 func _desired_motion() -> StringName:
+	if _impact != &"":
+		var result := _impact
+		_impact = &""
+		return result
 	if runner.state == Player.State.AIRBORNE:
-		return &"Jump" if runner.velocity.y > 0.0 else &"Fall"
+		if _stunt_remaining > 0.0:
+			return _stunt_clip
+		var vertical := runner.velocity.y
+		if vertical > apex_speed:
+			if _previous_state != Player.State.AIRBORNE or (motion == &"JumpStart" and _elapsed < .10):
+				return &"JumpStart"
+			return &"JumpRise"
+		if vertical >= -apex_speed and motion in [&"JumpStart", &"JumpRise", &"JumpApex"]:
+			return &"JumpApex"
+		return &"Fall"
 	if runner.state == Player.State.SLIDING:
 		if _previous_state != Player.State.SLIDING:
 			return &"SlideEnter"
@@ -179,12 +271,12 @@ func _desired_motion() -> StringName:
 		return &"SlideLoop"
 	if _previous_state == Player.State.SLIDING:
 		return &"SlideExit"
-	if motion == &"SlideExit" and _elapsed < runner.movement.slide_recovery_seconds:
-		return &"SlideExit"
-	if _previous_state == Player.State.AIRBORNE:
-		return &"Land"
-	if motion == &"Land" and _elapsed < landing_seconds:
-		return &"Land"
+	if motion == &"SlideExit":
+		return motion if _elapsed < runner.movement.slide_recovery_seconds else &"Recovery"
+	if motion in LANDINGS:
+		return motion if _elapsed < landing_seconds else &"Recovery"
+	if motion == &"Recovery" and _elapsed < recovery_seconds:
+		return motion
 	if -runner.velocity.z < .05:
 		return &"Idle"
 	# Hysteresis avoids toggling near the sprint threshold. Ignore lane velocity.

@@ -26,7 +26,9 @@ func _frames(count: int) -> void:
 		if _sample_blends:
 			var visual := current_scene.get_node("Runner/Visual") as Visual
 			var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
-			var minimum := _mesh_bounds(visual.body, skeleton).x
+			# The test roof is at world Y=0. During takeoff the body origin
+			# is already above it, so include its displacement in live samples.
+			var minimum := _mesh_bounds(visual.body, skeleton).x + skeleton.global_position.y
 			if minimum < _live_minimum and minimum < -.005:
 				print("Blend dip in ", visual.motion, " at ", visual.playback.get_current_play_position(), ": ", minimum)
 			_live_minimum = minf(_live_minimum, minimum)
@@ -94,37 +96,92 @@ func _check_clips(visual: Visual) -> void:
 					_check(absf(first.dot(last)) > .99999, "Rotation seam " + name)
 				else:
 					_check(first.distance_to(last) < .0001, "Position seam " + name)
-		for frame in 21:
-			_apply(clip, skeleton, clip.length * frame / 20.0)
+		var samples := 256 if name in [&"Run", &"Sprint"] else 20
+		for frame in range(samples + 1):
+			_apply(clip, skeleton, clip.length * frame / float(samples))
 			var bounds := _mesh_bounds(visual.body, skeleton)
 			minimum = minf(minimum, bounds.x)
 			maximum = maxf(maximum, bounds.y)
 		print(name, " skinned vertex height range: ", minimum, " to ", maximum)
-		_check(minimum >= -.005, "Ground clipping " + name)
+		_check(minimum >= (0.0 if samples == 256 else -.005), "Ground clipping " + name)
 		if name == &"SlideLoop":
 			_check(maximum <= .77, "Slide fits low collider")
 	var clip := visual.motion_library.get_animation(&"Run")
 	var start := Vector3.ZERO
 	var drift := 0.0
 	var lift := 0.0
-	for frame in 30:
-		_apply(clip, skeleton, frame * clip.length / 30.0)
-		var ankle := _global_pose(skeleton, skeleton.find_bone("Foot.L")).origin
+	for frame in 128:
+		_apply(clip, skeleton, frame * clip.length / 128.0)
+		var ankle := _global_pose(skeleton, skeleton.find_bone("Foot.R")).origin
 		if frame == 0:
 			start = ankle
-		if frame <= 3:
-			drift = maxf(drift, absf(ankle.z + visual.stride_metres * frame / 30.0 - start.z))
+		if frame <= 16:
+			drift = maxf(drift, absf(ankle.z + visual.stride_metres * frame / 128.0 - start.z))
 			_check(absf(ankle.y - .119) < .016, "Foot contact height")
-		if frame == 0 or frame == 15:
-			var other := _global_pose(skeleton, skeleton.find_bone("Foot.R")).origin
-			var wrist := _global_pose(skeleton, skeleton.find_bone("Hand.L")).origin
-			var opposite := _global_pose(skeleton, skeleton.find_bone("Hand.R")).origin
+		if frame == 0 or frame == 64:
+			var other := _global_pose(skeleton, skeleton.find_bone("Foot.L")).origin
+			var wrist := _global_pose(skeleton, skeleton.find_bone("Hand.R")).origin
+			var opposite := _global_pose(skeleton, skeleton.find_bone("Hand.L")).origin
 			_check((ankle.z - other.z) * (wrist.z - opposite.z) < 0.0, "Arm/leg opposition")
 		lift = maxf(lift, ankle.y - start.y)
 	print("Run stance drift: ", drift, " m; ankle lift: ", lift, " m")
-	_check(drift < .015 and lift > .3, "Planted foot and knee recovery")
+	_check(drift < .005 and lift > .3, "Planted foot and knee recovery")
+	_check_posture(visual, skeleton)
 	visual.playback.start(&"Run")
 	visual.tree.advance(0.0)
+
+
+func _forward_lean(direction: Vector3) -> float:
+	return rad_to_deg(atan2(direction.z, direction.y))
+
+
+func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
+	for name in [&"Run", &"Sprint"]:
+		var clip := visual.motion_library.get_animation(name)
+		_check(is_equal_approx(clip.length, 32.0 / 30.0), "32-frame source timing")
+		var lean_range := Vector2(INF, -INF)
+		var head_range := Vector2(INF, -INF)
+		for frame in 32:
+			_apply(clip, skeleton, clip.length * frame / 32.0)
+			var hips := _global_pose(skeleton, skeleton.find_bone("Pelvis"))
+			var neck := _global_pose(skeleton, skeleton.find_bone("Neck"))
+			var head := _global_pose(skeleton, skeleton.find_bone("Head"))
+			if frame % 4 == 0:
+				var support := ".R" if frame < 16 else ".L"
+				var swing := ".L" if frame < 16 else ".R"
+				var foot := _global_pose(skeleton, skeleton.find_bone("Foot" + support)).origin
+				var heel := _global_pose(skeleton, skeleton.find_bone("Foot" + swing)).origin
+				var knee := _global_pose(skeleton, skeleton.find_bone("Shin" + swing)).origin
+				match frame % 16:
+					0: _check(foot.z > .33 and foot.y < .13 and heel.z < -.45, "Strike " + support)
+					4: _check(foot.y < .13 and hips.origin.y < .82, "Absorb " + support)
+					8: _check(heel.y > .59 and knee.z > .2, "Passing " + support)
+					12: _check(foot.z < -.60 and foot.y > .34 and heel.y > .4
+						and knee.y > hips.origin.y - .08, "Knee drive in flight " + support)
+			var lean := _forward_lean(neck.origin - hips.origin)
+			lean_range.x = minf(lean_range.x, lean)
+			lean_range.y = maxf(lean_range.y, lean)
+			var head_pitch := _forward_lean(head.basis.y)
+			head_range.x = minf(head_range.x, head_pitch)
+			head_range.y = maxf(head_range.y, head_pitch)
+			_check(_forward_lean(hips.basis.y) >= 7.0 and _forward_lean(hips.basis.y) <= 11.0,
+				"Subtle forward hip tilt " + name)
+			for side in [".L", ".R"]:
+				var shoulder := _global_pose(skeleton, skeleton.find_bone("UpperArm" + side)).origin
+				var elbow := _global_pose(skeleton, skeleton.find_bone("Forearm" + side)).origin
+				var wrist := _global_pose(skeleton, skeleton.find_bone("Hand" + side)).origin
+				var hand_axis := _global_pose(skeleton, skeleton.find_bone("Hand" + side)).basis.y
+				if (side == ".L" and frame == 28) or (side == ".R" and frame == 12):
+					_check(hand_axis.y > .55 and hand_axis.x * (1 if side == ".L" else -1) < -.2,
+						"Lead hand rises inward " + name)
+				var flexion := rad_to_deg((elbow - shoulder).angle_to(wrist - elbow))
+				_check(flexion >= 78.0 and flexion <= 112.0, "Athletic elbow flexion " + name)
+		var minimum := 15.0 if name == &"Run" else 18.5
+		var maximum := 20.0 if name == &"Run" else 24.0
+		_check(lean_range.x >= minimum and lean_range.y <= maximum, "Reference body slant " + name)
+		_check(lean_range.y - lean_range.x > 1.0, "Phase-dependent posture " + name)
+		_check(absf(head_range.x) < 7.0 and head_range.y - head_range.x < .15, "Stable forward gaze " + name)
+		print(name, " torso slant degrees: ", lean_range, "; head pitch: ", head_range)
 
 
 func _run() -> void:
@@ -144,6 +201,12 @@ func _run() -> void:
 	await _frames(5)
 	_check(runner.position.x < 0 and visual.playback.get_current_play_position() > before,
 		"Lane change preserves cycle")
+	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
+	var head := skeleton.find_bone("Head")
+	var left := skeleton.global_transform * _global_pose(skeleton, head)
+	_check(left.origin.x < runner.position.x - .012 and visual._bank < -4.0 and runner.rotation == Vector3.ZERO,
+		"Lane bank follows travel without rotating collider")
+	_check(absf(left.basis.y.x) < .01, "Level gaze while banking")
 	var menu := game.get_node("Overlay/Loadout")
 	menu.open()
 	before = visual.playback.get_current_play_position()
@@ -155,22 +218,33 @@ func _run() -> void:
 	_check(not paused and visual.playback.get_current_play_position() > before, "Resume")
 	runner.forward_scale = .45
 	await _frames(3)
-	_check(is_equal_approx(visual.playback_rate, .45), "Slow motion cadence")
+	_check(is_equal_approx(visual.playback_rate, .45 * 64.0 / 30.0), "Slow motion cadence")
 	runner.forward_scale = 1.7
 	await _frames(8)
-	_check(visual.motion == &"Sprint" and is_equal_approx(visual.playback_rate, 1.7), "Sprint and boost cadence")
+	_check(visual.motion == &"Sprint" and is_equal_approx(visual.playback_rate, 1.7 * 64.0 / 30.0), "Sprint and boost cadence")
 	runner.forward_scale = 1.0
+	_sample_blends = true
 	runner.command(&"jump")
 	await _frames(4)
-	_check(visual.motion == &"Jump", "Jump state")
-	await _frames(25)
+	_check(visual.motion == &"JumpStart", "Jump state")
+	await _frames(8)
+	_check(visual.motion == &"JumpRise", "Athletic rise")
+	await _frames(12)
+	_check(visual.motion == &"JumpApex", "Apex near zero vertical speed")
+	await _frames(5)
 	_check(visual.motion == &"Fall", "Fall state")
 	var landed := false
 	for i in 30:
 		await _frames(1)
-		landed = landed or visual.motion == &"Land"
+		landed = landed or visual.motion == &"LandNormal"
 	_check(landed and visual.motion == &"Run", "Land recovery")
-	_sample_blends = true
+	_check(absf(visual._bank) < .001, "Bank clears during jump")
+	runner.command(&"move_right")
+	await _frames(6)
+	var right := skeleton.global_transform * _global_pose(skeleton, head)
+	_check(right.origin.x > runner.position.x + .012 and visual._bank > 4.0, "Right lane bank")
+	runner.command(&"move_left")
+	await _frames(16)
 	runner.command(&"slide")
 	await _frames(3)
 	_check(visual.motion == &"SlideEnter" and runner.standing.disabled and not runner.sliding.disabled, "Slide entry collision")
@@ -200,20 +274,21 @@ func _run() -> void:
 	ceiling.queue_free()
 	await _frames(3)
 	_check(visual.motion == &"SlideExit" and not runner.standing.disabled and runner.sliding.disabled, "Clearance and slide recovery")
-	await _frames(15)
+	await _frames(18)
 	_check(visual.motion == &"Run", "Return to running")
 	# Exercise different support legs and points in the run cycle on entry.
 	for offset in [5, 11, 17]:
 		await _frames(offset)
 		runner.command(&"slide")
-		await _frames(64)
+		await _frames(68)
 		_check(visual.motion == &"Run", "Repeated slide recovery")
 	_sample_blends = false
-	print("Live slide transition minimum mesh height: ", _live_minimum)
+	print("Live jump and slide minimum mesh height: ", _live_minimum)
 	_check(_live_minimum >= -.005, "Live crossfade ground contact")
 	runner.forward_scale = 0.0
 	await _frames(8)
 	_check(visual.motion == &"Idle", "Idle state")
+	await _check_impacts(runner, visual, skeleton)
 	runner.forward_scale = 1.0
 	runner.command(&"slide")
 	await _frames(12)
@@ -232,3 +307,31 @@ func _run() -> void:
 	print("Runner animation tests failed" if failed else "Runner animation tests passed")
 	quit(1 if failed else 0)
 
+
+func _check_impacts(runner: Player, visual: Visual, skeleton: Skeleton3D) -> void:
+	var previous := INF
+	var pelvis := skeleton.find_bone("Pelvis")
+	for i in 3:
+		var expected: StringName = Visual.LANDINGS[i]
+		runner.position.y += [0.35, 1.9, 3.6][i]
+		var minimum := INF
+		var recovered := false
+		for tick in 56:
+			await _frames(1)
+			if visual.motion in Visual.LANDINGS:
+				_check(runner.is_on_floor() and visual.motion == expected, "Confirmed impact " + expected)
+				minimum = minf(minimum, _global_pose(skeleton, pelvis).origin.y)
+			if visual.motion == &"Recovery":
+				recovered = true
+		print(expected, " lowest pelvis ", minimum)
+		_check(recovered and minimum < previous - .04, "Progressive impact depth " + expected)
+		previous = minimum
+	runner.position.y += .35
+	for tick in 20:
+		await _frames(1)
+		if visual.motion == &"LandLight":
+			break
+	runner.command(&"jump")
+	await _frames(2)
+	_check(visual.motion == &"JumpStart", "Impact does not lock input")
+	await _frames(65)

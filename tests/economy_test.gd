@@ -23,7 +23,8 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	var manager := game.loadout
-	_check(manager.wallet.coins == 0 and manager.wallet.abilities.size() == 3, "New wallet")
+	_check(manager.wallet.coins == 0 and manager.wallet.abilities.size() == 4
+			and manager.owns(&"front_flip"), "New wallet includes free Front Flip")
 	_check(not manager.purchase(&"air_boost") and not manager.purchase(&"unknown"), "Reject")
 	var draft := manager.slots.duplicate()
 	draft[0] = manager.find(&"air_boost")
@@ -67,7 +68,7 @@ func _run() -> void:
 	legacy.close()
 	loaded = Manager.new(Raid.save_path)
 	loaded.restore([])
-	_check(loaded.wallet.abilities.size() == 6 and loaded.stances.equipped.id == &"phantom"
+	_check(loaded.wallet.abilities.size() == 7 and loaded.stances.equipped.id == &"phantom"
 			and loaded.slots[0].id == &"air_boost" and loaded.save_selection(), "Legacy migration")
 	_check(Store.read(Raid.save_path).version == 2, "New version")
 	DirAccess.remove_absolute(Raid.save_path)

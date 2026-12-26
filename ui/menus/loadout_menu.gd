@@ -38,6 +38,9 @@ func configure(loadout: Manager) -> void:
 		selector.add_item(prefix + "Empty")
 		for ability in manager.catalog:
 			selector.add_item(prefix + ability.display_name + "   /   %d energy" % ability.energy_cost)
+			if ability.minimum_airtime > 0.0:
+				selector.set_item_tooltip(selector.item_count - 1,
+					"Jump first, then activate early in the air to complete the stunt.")
 	for control in [body.get_node("Stance"), selectors[0], selectors[1], selectors[2]]:
 		var popup: PopupMenu = control.get_popup()
 		popup.add_theme_font_size_override("font_size", 26)
