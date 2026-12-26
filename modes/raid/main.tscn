@@ -17,6 +17,10 @@
 [ext_resource type="PackedScene" path="res://ui/menus/loadout_menu.tscn" id="13"]
 [ext_resource type="Script" path="res://features/stances/stance_visual.gd" id="14"]
 
+[ext_resource type="Script" path="res://features/camera/side_view_button.gd" id="15"]
+
+[ext_resource type="PackedScene" path="res://features/catcher/catcher.tscn" id="16"]
+
 [sub_resource type="StandardMaterial3D" id="Glow"]
 resource_local_to_scene = true
 shading_mode = 0
@@ -45,6 +49,9 @@ course_seed = 7403
 
 [node name="Runner" parent="." instance=ExtResource("2")]
 
+[node name="Catcher" parent="." node_paths=PackedStringArray("runner") instance=ExtResource("16")]
+runner = NodePath("../Runner")
+
 [node name="FollowCamera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
 current = true
 environment = SubResource("Sky")
@@ -68,8 +75,8 @@ anchor_top = 0.5
 anchor_bottom = 0.5
 offset_left = -125.0
 offset_right = 125.0
-offset_top = -52.0
-offset_bottom = 52.0
+offset_top = -236.0
+offset_bottom = -132.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_font_sizes/font_size = 36
@@ -158,5 +165,30 @@ theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
 
 [node name="StanceVisual" type="Node" parent="."]
 script = ExtResource("14")
+
+[node name="Pursuit" type="Label" parent="Overlay"]
+offset_left = 30.0
+offset_top = 126.0
+offset_right = 410.0
+offset_bottom = 202.0
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 29
+vertical_alignment = 1
+text = "Catcher"
+
+[node name="SideView" type="Button" parent="Overlay" node_paths=PackedStringArray("chase")]
+visible = false
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -242.0
+offset_right = -24.0
+offset_top = 134.0
+offset_bottom = 210.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "Side view  [V]"
+script = ExtResource("15")
+chase = NodePath("../../FollowCamera")
 
 [node name="Loadout" parent="Overlay" instance=ExtResource("13")]

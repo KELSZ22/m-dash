@@ -5,11 +5,14 @@ const Config = preload("movement_config.gd")
 enum State { RUNNING, AIRBORNE, SLIDING, STOPPED }
 
 signal landed(impact_speed: float)
+signal unprotected_hit(body: PhysicsBody3D, normal: Vector3)
 signal hazard_contact(body: PhysicsBody3D)
 signal state_changed(state: State)
 
 @export var movement: Config
 @export var lane_width: float = 2.5
+var reacting := false
+var stumble_scale: float = 1.0
 var forward_scale: float = 1.0
 var _passed: Array[PhysicsBody3D] = []
 var lane: int = 0
@@ -42,7 +45,7 @@ func command(action: StringName) -> void:
 		&"move_right":
 			lane = mini(1, lane + 1)
 		&"jump", &"slide":
-			if state == State.RUNNING:
+			if state == State.RUNNING and not reacting:
 				_action = action
 
 
@@ -65,7 +68,7 @@ func _physics_process(delta: float) -> void:
 	_action = &""
 	velocity.x = clampf((lane * lane_width - position.x) / delta,
 			-movement.lane_speed, movement.lane_speed)
-	velocity.z = -movement.speed * forward_scale
+	velocity.z = -movement.speed * forward_scale * stumble_scale
 	# Release temporary exceptions before pooled obstacles are reused.
 	for i in range(_passed.size() - 1, -1, -1):
 		var body := _passed[i]
@@ -82,13 +85,26 @@ func _physics_process(delta: float) -> void:
 		if body and body.is_in_group(&"hazard") and not _passed.has(body):
 			hazard_contact.emit(body)
 			if not _passed.has(body):
-				stop()
-				return
-	if state == State.AIRBORNE and is_on_floor():
+				unprotected_hit.emit(body, hit.get_normal())
+	# A removed hurdle top is not a landing surface.
+	var grounded := is_on_floor()
+	if grounded and state == State.AIRBORNE:
+		grounded = false
+		for index in get_slide_collision_count():
+			var contact := get_slide_collision(index)
+			if contact.get_normal().y > .7 and not _passed.has(contact.get_collider()):
+				grounded = true
+				break
+	if state == State.AIRBORNE and grounded:
 		_set_state(State.RUNNING)
 		landed.emit(impact_speed)
 	elif state == State.RUNNING and not is_on_floor():
 		_set_state(State.AIRBORNE)
+
+
+func interrupt_slide(seconds: float) -> void:
+	if state == State.SLIDING:
+		_remaining = seconds
 
 
 func pass_hazard(body: PhysicsBody3D) -> void:

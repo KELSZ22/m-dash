@@ -28,6 +28,7 @@ var remaining: float = 0.0
 func _ready() -> void:
 	player.state_changed.connect(_on_state)
 	player.hazard_contact.connect(_on_contact)
+	player.get_node("Impact").penalty.connect(_on_penalty)
 	for index in 3:
 		if not equip(index, [slot_one, slot_two, slot_three][index]):
 			push_warning("Invalid or duplicate ability in slot %d" % (index + 1))
@@ -55,7 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func can_activate(index: int) -> bool:
-	if active or index < 0 or index >= 3 or cooldowns[index] > 0:
+	if player.reacting or active or index < 0 or index >= 3 or cooldowns[index] > 0:
 		return false
 	var ability := slots[index]
 	if not ability or energy < ability.energy_cost:
@@ -114,6 +115,10 @@ func _on_state(state: Player.State) -> void:
 		cancel()
 	elif active and active.airborne_only and state != Player.State.AIRBORNE:
 		cancel()
+
+
+func _on_penalty(_clip: StringName, _severity: float) -> void:
+	cancel()
 
 
 func _on_contact(body: PhysicsBody3D) -> void:

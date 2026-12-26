@@ -1,7 +1,44 @@
 # Athletic runner animation
 
-The fifteen in-place clips include the [Front Flip stunt](front_flip.md).
+The 24 in-place clips include the [Front Flip stunt](front_flip.md).
 The existing skeleton and character appearance are unchanged.
+
+## Obstacle reactions and pursuit
+
+Protection gets first refusal in Runner. An unprotected hazard sends its
+contact normal to the Impact child. The struck obstacle is removed until
+the course pool reuses it. No floor or unrelated collider is disabled.
+Airborne and sliding states take priority, then lateral contact normals,
+then the obstacle's impact_kind metadata. Hurdles are light. Unmarked
+frontal hazards are heavy.
+
+| Runner/Impact profile | Speed retained | Hit duration | Speed recovery |
+| --- | ---: | ---: | ---: |
+| Light | 82% | 0.10 s | 0.16 s |
+| Side, left or right | 66% | 0.14 s | 0.22 s |
+| Heavy | 50% | 0.16 s | 0.24 s |
+| Airborne | 64% | 0.21 s | 0.35 s |
+| Slide | 62% | 0.21 s | 0.32 s |
+
+Each profile sets severity for the camera pulse. The shared restoration
+Curve uses normalized time and speed, defaulting to smoothstep. Contacts
+during a reaction or the 0.32 second grace period clear the hazard without
+stacking penalties. Steering remains available. An interrupted slide keeps
+its low collider until the recoil ends and the standing footprint clears.
+An airborne hit holds the brace during ascent and enters LandHeavy on
+confirmed ground contact. Direct hits cancel incompatible abilities.
+
+The catcher receives lost metres and gains half that distance by default.
+Clean running restores the lead after three seconds. Zero lead allows a
+tag once the runner is grounded and standing. Raid locks controls and
+checkpoints, then waits for Caught to finish before displaying Restart.
+Tag and Caught are paired poses on the existing rig. Their hands use
+authored positions without a physical constraint. In the temporary side
+camera the catcher can leave the current lane's depth range during a turn.
+
+Run tests/impact_test.gd with the headless options below. To regenerate
+the screenshots use the same command without --headless and append
+-- preview. Images are stored in .godot/collision_review/.
 
 ## Jump, landing and slide
 
@@ -39,7 +76,7 @@ informs the supported lunge, asymmetric low slide and recovery poses.
 
 ## Files and configuration
 
-- `assets/animations/runner_motion.tres`: fifteen in-place clips. Jump and slide poses use
+- `assets/animations/runner_motion.tres`: 24 in-place clips. Jump and slide poses use
   approximately 120 samples per second. Front Flip retains its 60 Hz bake.
   Only pelvis offsets and bone rotations are animated. There are no Root tracks,
   bone scale tracks, mesh edits, runtime sine oscillators or animation dependencies.
@@ -69,10 +106,8 @@ informs the supported lunge, asymmetric low slide and recovery poses.
   the runner vertically and hide the course. The gameplay view uses the live
   camera in the right lane with obstacles and HUD visible.
 
-Pause freezes both gameplay and animation. Game-over holds the last pose; scene
-reload resets all clocks. The movement state determines priority: airborne,
-sliding, recovery/landing, then speed-based locomotion. Jump input remains locked
-while sliding; lane input remains available.
+Pause freezes both gameplay and animation. Capture takes priority over
+ordinary hit recovery. Scene reload resets all clocks.
 
 ## Validation performed
 
@@ -88,7 +123,7 @@ $godotExe = 'D:/Windows/Installers/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable
 & $godotExe --path . --fixed-fps 60 --script tools/review_runner_motion.gd
 ```
 
-All nine suites passed. Checks cover loop seams, root-motion exclusion, planted
+All ten suites passed. Checks cover loop seams, root-motion exclusion, planted
 foot drift, arm/leg opposition, skinned mesh floor clearance, live jump and slide blends,
 speed changes, lane changes, jumping/landing, slide/ability conflicts, overhead
 clearance on both solid layers, pause/resume, collision stop and scene restart.

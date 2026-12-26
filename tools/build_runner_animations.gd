@@ -65,10 +65,15 @@ func _initialize() -> void:
 	_bake(&"SlideLoop", .4, true)
 	_bake(&"SlideExit", .18, false)
 	_bake(&"FrontFlip", .52, false)
+	for name in [&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitAirborne", &"HitSlide"]:
+		_bake(name, .24, false)
+	_bake(&"Stumble", .13, false)
+	_bake(&"Caught", .62, false)
+	_bake(&"Tag", .62, false)
 	DirAccess.make_dir_recursive_absolute("res://assets/animations")
 	var result := ResourceSaver.save(library, OUTPUT)
 	model.free()
-	print("Baked fifteen in-place skeletal clips: ", error_string(result))
+	print("Baked twenty-four in-place skeletal clips: ", error_string(result))
 	quit(result)
 
 
@@ -289,8 +294,71 @@ func _slide_transition(phase: float, entering: bool) -> void:
 		lerpf(10, left[8], t), Vector3(-.18, 0, 1))
 
 
+# The lead arm braces before the trailing leg steps through. Keep both
+# supports close to the floor while the torso, hips and arms take the load.
+const BRACE := [.76, 30, -12, -.39, .21, 24, .24, .122, 0, 71, 18, -62, 44]
+const STAGGER := [.615, 43, 9, -.21, .135, 4, .14, .122, 0, -28, 43, 21, 40]
+const CATCH_STEP := [.715, 34, -10, .13, .122, 0, -.25, .18, 19, -54, 67, 7, 64]
+const CAPTURE := [.647, 24, 20, -.19, .123, 0, .22, .122, 0, 17, 73, -18, 99]
+
+
+func _reaction_pose(name: StringName, phase: float) -> void:
+	var rise := smoothstep(0, .42, phase)
+	var release := smoothstep(.42, 1, phase)
+	var pulse := rise * (1.0 - release)
+	match name:
+		&"HitSlide":
+			_slide_pose(0, pulse * .22)
+			_orient("Chest", 70 - pulse * 4, 12 - pulse * 13)
+			_orient("Head", 34 - pulse * 6)
+			_point("Forearm.R", Vector3(-.18 - .27 * pulse, -.76 + .18 * pulse, -.66))
+			_point("Hand.R", Vector3(-.12, -.65, -.76))
+			_arm(".L", 1, -92 - pulse * 20, 24 + pulse * 11, .46 + pulse * .23)
+		&"HitAirborne":
+			var recoil := [.765, 10, 14, -.34, .38, 37, .27, .47, 5, 49, 65, -68, 47]
+			if phase < .42:
+				_athletic_pose(OPEN, recoil, rise)
+			else:
+				_athletic_pose(recoil, STRIKE, release)
+		&"HitLight":
+			var brush := [.76, 25, 10, -.33, .22, 20, .20, .121, 0, 5, 76, -42, 77]
+			if phase < .42:
+				_athletic_pose(STEP, brush, rise)
+			else:
+				_athletic_pose(brush, READY, release)
+		&"HitSideLeft", &"HitSideRight":
+			var direction := 1.0 if name == &"HitSideLeft" else -1.0
+			_athletic_pose(READY, STAGGER, rise)
+			_orient("Spine", 28 + 15 * rise, direction * 12 * pulse, direction * 13 * pulse)
+			_orient("Chest", 32 + 15 * rise, direction * 31 * pulse + 9 * release, direction * 19 * pulse)
+			_orient("Head", 7, direction * 8 * pulse, direction * 6 * pulse)
+			_arm(".L", 1, 7 - 35 * rise + direction * 36 * pulse, 74 - 31 * rise, .29 + .6 * pulse)
+			_arm(".R", -1, -46 + 67 * rise - direction * 36 * pulse, 73 - 33 * rise, .37 + .6 * pulse)
+		&"HitHeavy":
+			if phase < .42:
+				_athletic_pose(READY, BRACE, rise)
+			else:
+				_athletic_pose(BRACE, STAGGER, release)
+		&"Stumble":
+			if phase < .42:
+				_athletic_pose(STAGGER, CATCH_STEP, rise)
+			else:
+				_athletic_pose(CATCH_STEP, READY, release)
+		&"Caught":
+			_athletic_pose(READY, CAPTURE, smoothstep(0, .83, phase))
+			_orient("Head", 7 + pulse * 11, -22 * smoothstep(.1, .85, phase))
+		&"Tag":
+			var reach := smoothstep(0, .36, phase)
+			_athletic_pose(READY, [.75, 18, -14, -.23, .123, 0, .16, .121, 0, 9, 67, 32, 45], reach)
+			_point("UpperArm.R", Vector3(-.18, -.65, .73).lerp(Vector3(-.54, -.3, .8), reach))
+			_point("Forearm.R", Vector3(-.24, .4, .8).lerp(Vector3(-.6, -.5, .65), release))
+			_point("Hand.R", Vector3(-.6, -.5, .65))
+
+
 func _pose(name: StringName, phase: float) -> void:
 	match name:
+		&"HitLight", &"HitHeavy", &"HitSideLeft", &"HitSideRight", &"HitSlide", &"HitAirborne", &"Stumble", &"Caught", &"Tag":
+			_reaction_pose(name, phase)
 		&"FrontFlip":
 			_front_flip_pose(phase)
 		&"Run", &"Sprint":

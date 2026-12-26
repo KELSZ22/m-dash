@@ -1,11 +1,16 @@
 ## In-place presentation only. Runner owns movement, slide timing and clearance.
 extends Node3D
 
+signal capture_finished
+
+const Impact = preload("impact/impact_controller.gd")
 const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
 const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
-	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideLoop", &"SlideExit", &"FrontFlip"]
+	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideLoop", &"SlideExit", &"FrontFlip",
+	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitAirborne", &"HitSlide",
+	&"Stumble", &"Caught"]
 
 # Replace bindings and the library together when changing character rigs.
 @export var player_path: NodePath = ^"Model/AnimationPlayer"
@@ -42,6 +47,9 @@ var _bank: float = 0.0
 
 @onready var body: MeshInstance3D = get_node(body_path)
 @onready var animator: AnimationPlayer = get_node(player_path)
+var _capturing := false
+var _reaction_recovery := false
+@onready var reaction: Impact = $"../Impact"
 @onready var runner: Player = get_parent()
 
 var tree: AnimationTree
@@ -85,7 +93,7 @@ func _ready() -> void:
 				continue
 			var transition := AnimationNodeStateMachineTransition.new()
 			transition.xfade_time = blend_seconds
-			if to in LANDINGS or to in [&"Recovery", &"JumpStart", &"JumpRise", &"JumpApex",
+			if to.begins_with("Hit") or to == &"Stumble" or to in LANDINGS or to in [&"Recovery", &"JumpStart", &"JumpRise", &"JumpApex",
 					&"Fall", &"SlideEnter", &"SlideLoop", &"SlideExit"] or from == &"Recovery":
 				transition.xfade_time = action_blend_seconds
 			var curve := Curve.new()
@@ -107,7 +115,23 @@ func _ready() -> void:
 	tree.advance(0.0)
 
 
+func begin_capture() -> void:
+	_capturing = true
+	motion = &"Caught"
+	playback.travel(motion)
+	_elapsed = 0.0
+
+
 func _physics_process(delta: float) -> void:
+	if _capturing:
+		tree.advance(delta)
+		_elapsed += delta
+		if _elapsed < blend_seconds + .04:
+			_keep_feet_above_floor()
+		if _elapsed >= motion_library.get_animation(motion).length + delta:
+			_capturing = false
+			capture_finished.emit()
+		return
 	# Collision holds the current pose. SceneTree pause freezes this component;
 	# scene reload constructs fresh playback clocks and state.
 	if runner.state == Player.State.STOPPED:
@@ -115,7 +139,12 @@ func _physics_process(delta: float) -> void:
 	_elapsed += delta
 	var next := _desired_motion()
 	if next != motion:
-		if next in LANDINGS or next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion == &"Recovery":
+		if next.begins_with("Hit"):
+			_reaction_recovery = true
+		elif next in [&"Idle", &"Run", &"Sprint", &"JumpStart", &"SlideEnter"]:
+			_reaction_recovery = false
+		if next.begins_with("Hit") or next == &"Stumble" or next in LANDINGS or (
+				next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion == &"Recovery"):
 			_contact_remaining = blend_seconds + .04
 		motion = next
 		_elapsed = 0.0
@@ -130,6 +159,12 @@ func _physics_process(delta: float) -> void:
 		motion_library.get_animation(&"SlideEnter").length / runner.movement.slide_entry_seconds)
 	tree.set("parameters/SlideExit/Rate/scale",
 		motion_library.get_animation(&"SlideExit").length / runner.movement.slide_recovery_seconds)
+	if motion.begins_with("Hit"):
+		var rate := motion_library.get_animation(motion).length / reaction.profile.hit_seconds
+		# Keep the brace through ascent on early impacts, then open on descent.
+		if motion == &"HitAirborne" and runner.velocity.y > 0.0 and _elapsed >= reaction.profile.hit_seconds * .42:
+			rate = 0.0
+		tree.set("parameters/%s/Rate/scale" % motion, rate)
 	if motion in LANDINGS:
 		tree.set("parameters/%s/Rate/scale" % motion, motion_library.get_animation(motion).length / landing_seconds)
 	tree.set("parameters/Recovery/Rate/scale", motion_library.get_animation(&"Recovery").length / recovery_seconds)
@@ -221,9 +256,12 @@ func _keep_feet_above_floor() -> void:
 		var minimum := INF
 		for point in _sole_probes[chain]:
 			minimum = minf(minimum, (foot * point).y)
-		if minimum >= sole_clearance:
+		# The impact clips already have grounded support keys. Keep the
+		# larger transition margin for ordinary slide crossfades.
+		var clearance := minf(sole_clearance, .007) if _reaction_recovery else sole_clearance
+		if minimum >= clearance:
 			continue
-		var ankle := foot.origin + Vector3.UP * (sole_clearance - minimum)
+		var ankle := foot.origin + Vector3.UP * (clearance - minimum)
 		var l1 := thigh.origin.distance_to(shin.origin)
 		var l2 := shin.origin.distance_to(foot.origin)
 		var axis := (ankle - thigh.origin).normalized()
@@ -240,6 +278,9 @@ func _keep_feet_above_floor() -> void:
 
 
 func _on_landed(speed: float) -> void:
+	if reaction.clip == &"HitAirborne":
+		_impact = &"LandHeavy"
+		return
 	_impact = &"LandNormal"
 	if speed < light_impact_speed:
 		_impact = &"LandLight"
@@ -252,6 +293,8 @@ func _desired_motion() -> StringName:
 		var result := _impact
 		_impact = &""
 		return result
+	if runner.reacting:
+		return reaction.clip
 	if runner.state == Player.State.AIRBORNE:
 		if _stunt_remaining > 0.0:
 			return _stunt_clip
@@ -269,6 +312,12 @@ func _desired_motion() -> StringName:
 		if motion == &"SlideEnter" and _elapsed < runner.movement.slide_entry_seconds:
 			return &"SlideEnter"
 		return &"SlideLoop"
+	if motion in [&"HitHeavy", &"HitSideRight", &"HitSideLeft"]:
+		return &"Stumble"
+	if motion == &"Stumble":
+		return motion if _elapsed < motion_library.get_animation(motion).length else &"Recovery"
+	if motion == &"HitLight":
+		return &"Recovery"
 	if _previous_state == Player.State.SLIDING:
 		return &"SlideExit"
 	if motion == &"SlideExit":

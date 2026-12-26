@@ -5,6 +5,44 @@
 [ext_resource type="PackedScene" path="res://assets/models/characters/runner_rig.scn" id="3"]
 [ext_resource type="Script" path="res://features/player/runner_animation.gd" id="4"]
 
+[ext_resource type="Script" path="res://features/player/impact/impact_controller.gd" id="5"]
+[ext_resource type="Script" path="res://features/player/impact/impact_profile.gd" id="6"]
+
+[sub_resource type="Resource" id="light"]
+script = ExtResource("6")
+severity = 0.25
+speed_multiplier = 0.82
+hit_seconds = 0.1
+recovery_seconds = 0.16
+
+[sub_resource type="Resource" id="side"]
+script = ExtResource("6")
+severity = 0.55
+speed_multiplier = 0.66
+hit_seconds = 0.14
+recovery_seconds = 0.22
+
+[sub_resource type="Resource" id="heavy"]
+script = ExtResource("6")
+severity = 1.0
+speed_multiplier = 0.5
+hit_seconds = 0.16
+recovery_seconds = 0.24
+
+[sub_resource type="Resource" id="airborne"]
+script = ExtResource("6")
+severity = 0.85
+speed_multiplier = 0.64
+hit_seconds = 0.21
+recovery_seconds = 0.35
+
+[sub_resource type="Resource" id="slide"]
+script = ExtResource("6")
+severity = 0.8
+speed_multiplier = 0.62
+hit_seconds = 0.21
+recovery_seconds = 0.32
+
 [sub_resource type="BoxShape3D" id="Standing"]
 size = Vector3(0.7, 1.8, 0.6)
 
@@ -25,6 +63,14 @@ shape = SubResource("Standing")
 position = Vector3(0, 0.38, 0)
 shape = SubResource("Sliding")
 disabled = true
+
+[node name="Impact" type="Node" parent="."]
+script = ExtResource("5")
+light = SubResource("light")
+side = SubResource("side")
+heavy = SubResource("heavy")
+airborne = SubResource("airborne")
+slide = SubResource("slide")
 
 [node name="Visual" type="Node3D" parent="."]
 script = ExtResource("4")

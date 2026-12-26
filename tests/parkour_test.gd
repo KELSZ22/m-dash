@@ -94,6 +94,7 @@ func _run() -> void:
 	await _frames(76)
 	_check(player.state == Player.State.RUNNING and player.position.z < -13 and
 			not controller.active and controller.score.points == 50, "Shield consumed on wall")
+	_check(is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Shield preserves lead")
 	_check(player.get_collision_exceptions().is_empty(), "Release exception")
 	await _restart()
 	await _frames(53)
@@ -101,6 +102,14 @@ func _run() -> void:
 	await _frames(36)
 	_check(player.position.z < -16 and player.state == Player.State.RUNNING and
 			player.forward_scale == 1, "Dash crossed wall")
+	_check(is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Dash preserves lead")
+	await _restart()
+	await _frames(71)
+	_check(player.stumble_scale < 1.0 and player.state == Player.State.RUNNING, "Impact slows runner")
+	# Isolate clean recovery from subsequent hazards.
+	player.collision_mask = 1
+	await _frames(285)
+	_check(is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Clean running restores lead")
 	await _restart()
 	_check(controller.equip(0, BOOST) and controller.equip(1, TIME) and
 			controller.equip(2, SURGE), "Alternate slots")

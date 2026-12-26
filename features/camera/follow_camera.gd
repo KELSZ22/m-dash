@@ -34,6 +34,12 @@ const Player = preload("res://features/player/runner.gd")
 @export_range(1.0, 25.0) var obstruction_response: float = 12.0
 @export_range(.5, 1.5) var low_clearance_height: float = .80
 
+@export_group("Impact")
+@export_range(0, .12) var impact_dip: float = .055
+@export_range(.1, .5) var impact_seconds: float = .26
+var _hit_phase := 1.0
+var _hit_strength := 0.0
+
 @export_group("Landing")
 @export_range(0.0, .12) var landing_dip: float = .035
 @export_range(.1, .4) var landing_duration: float = .21
@@ -62,6 +68,7 @@ func _ready() -> void:
 	_runner = target as Player
 	if _runner:
 		_runner.landed.connect(_on_landed)
+		_runner.get_node("Impact").penalty.connect(_on_penalty)
 	_forward_velocity = _body.velocity.z if _body else 0.0
 	if _runner and _runner.state == Player.State.RUNNING:
 		_forward_velocity = -_runner.movement.speed * _runner.forward_scale
@@ -84,6 +91,11 @@ func _ready() -> void:
 	if _body:
 		_query.exclude = [_body.get_rid()]
 		_ground_query.exclude = [_body.get_rid()]
+
+
+func _on_penalty(_clip: StringName, severity: float) -> void:
+	_hit_strength = severity * impact_dip
+	_hit_phase = 0.0
 
 
 func _on_landed(speed: float) -> void:
@@ -125,6 +137,8 @@ func _physics_process(delta: float) -> void:
 	fov = lerpf(fov, base_fov + momentum * speed_fov_increase, _weight(fov_response, delta))
 	rotation_degrees = Vector3(-downward_tilt, 0, 0)
 	var goal := _anchor + Vector3.BACK * camera_distance
+	_hit_phase = minf(1.0, _hit_phase + delta / impact_seconds)
+	goal.y -= _hit_strength * smoothstep(0, .25, _hit_phase) * (1.0 - smoothstep(.25, 1, _hit_phase))
 	_dip_phase = minf(1.0, _dip_phase + delta / landing_duration)
 	goal.y -= _dip_strength * smoothstep(0, .32, _dip_phase) * (1.0 - smoothstep(.32, 1, _dip_phase))
 	goal.y = _frame_height(goal.y, camera_distance, point)

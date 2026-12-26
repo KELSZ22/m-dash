@@ -81,7 +81,7 @@ func _mesh_bounds(body: MeshInstance3D, skeleton: Skeleton3D) -> Vector2:
 func _check_clips(visual: Visual) -> void:
 	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
 	_check(visual.body.skin != null and skeleton.get_bone_count() == 22, "Preserve bound skeleton")
-	for name in visual.STATES:
+	for name in visual.STATES + [&"Tag"]:
 		var clip := visual.motion_library.get_animation(name)
 		_check(clip != null, "Missing state clip " + name)
 		var minimum := INF
@@ -104,7 +104,7 @@ func _check_clips(visual: Visual) -> void:
 			maximum = maxf(maximum, bounds.y)
 		print(name, " skinned vertex height range: ", minimum, " to ", maximum)
 		_check(minimum >= (0.0 if samples == 256 else -.005), "Ground clipping " + name)
-		if name == &"SlideLoop":
+		if name in [&"SlideLoop", &"HitSlide"]:
 			_check(maximum <= .77, "Slide fits low collider")
 	var clip := visual.motion_library.get_animation(&"Run")
 	var start := Vector3.ZERO

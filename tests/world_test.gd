@@ -65,11 +65,30 @@ func _run() -> void:
 	current_scene = game
 	for tick in 100:
 		await physics_frame
-	if game.runner.state != Player.State.STOPPED or game.coins != 0:
-		return _fail("Missed opening wall or awarded off-lane coins")
+	var catcher := game.get_node("Catcher") as Node3D
+	var lead: float = catcher.get("gap")
+	if game.runner.state == Player.State.STOPPED or game.coins != 0 or absf(lead - .4) > .01:
+		return _fail("Opening wall should cost ground without ending Raid")
+	if game.runner.position.z > -13 or not is_equal_approx(game.runner.stumble_scale, 1.0):
+		return _fail("Runner did not resume after impact")
+	paused = true
+	var frozen := catcher.position
+	for tick in 6:
+		await physics_frame
+	if catcher.position != frozen:
+		return _fail("Catcher moved while paused")
+	paused = false
+	for tick in 200:
+		await physics_frame
+	if game.runner.state != Player.State.STOPPED or catcher.get("gap") > 0 or not game.get_node("Overlay/Restart").visible:
+		return _fail("Catcher did not close the gap on the second hit")
 	game.get_node("Overlay/Restart").pressed.emit()
 	await scene_changed
+	# Side camera is added after scene initialization.
+	await physics_frame
 	game = current_scene as Raid
+	if not is_equal_approx(game.get_node("Catcher").gap, 1.1):
+		return _fail("Catcher did not reset")
 	var stream := game.course
 	var ids := stream.chunks.duplicate()
 	var initial_nodes := get_node_count()

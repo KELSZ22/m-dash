@@ -8,6 +8,7 @@ const Player = preload("res://features/player/runner.gd")
 const Stream = preload("res://world/chunks/course_stream.gd")
 const REBASE := 1000.0
 
+var _capturing := false
 var coins: int = 0
 var distance_offset: float = 0.0
 @onready var runner: Player = $Runner
@@ -31,6 +32,10 @@ func _ready() -> void:
 	$RunnerInput.command.connect(_on_command)
 	$Overlay/Restart.pressed.connect(_restart)
 	runner.state_changed.connect(_on_state_changed)
+	$Catcher.gap_changed.connect(_show_gap)
+	$Catcher.captured.connect(_capture)
+	$Runner/Visual.capture_finished.connect(_finish_capture)
+	_show_gap($Catcher.gap)
 	course.coin_collected.connect(_on_coin)
 	if not course.start(runner.movement, runner.lane_width):
 		push_error("Invalid rooftop profile or runner spacing")
@@ -46,6 +51,12 @@ func _physics_process(_delta: float) -> void:
 		course.rebase(REBASE)
 		runner.position.z += REBASE
 		$FollowCamera.position.z += REBASE
+
+
+func _show_gap(gap: float) -> void:
+	var label := $Overlay/Pursuit as Label
+	label.text = "Within reach" if gap <= 0 else "Catcher  %.1f m" % gap
+	label.modulate = Color("ffae73") if gap <= .65 else Color.WHITE
 
 
 func _on_coin(body: Node3D) -> void:
@@ -76,10 +87,24 @@ func _exit_tree() -> void:
 		loadout.flush()
 
 
+func _capture() -> void:
+	_capturing = true
+	runner.stop()
+	$Runner/Visual.begin_capture()
+	$Overlay/AbilityHUD.hide()
+
+
+func _finish_capture() -> void:
+	_capturing = false
+	$Overlay/Pursuit.text = "Caught!"
+	$Overlay/Restart.show()
+
+
 func _on_state_changed(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
 		_checkpoint()
-		$Overlay/Restart.show()
+		if not _capturing:
+			$Overlay/Restart.show()
 
 
 func _on_command(action: StringName) -> void:
@@ -90,5 +115,5 @@ func _on_command(action: StringName) -> void:
 
 
 func _restart() -> void:
-	if _checkpoint():
+	if not _capturing and _checkpoint():
 		get_tree().reload_current_scene()
