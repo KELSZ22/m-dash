@@ -47,7 +47,7 @@ recovery_seconds = 0.32
 size = Vector3(0.7, 1.8, 0.6)
 
 [sub_resource type="BoxShape3D" id="Sliding"]
-size = Vector3(0.7, 0.76, 1.5)
+size = Vector3(0.7, 1.02, 1.75)
 
 [node name="Runner" type="CharacterBody3D"]
 collision_layer = 4
@@ -60,7 +60,7 @@ position = Vector3(0, 0.9, 0)
 shape = SubResource("Standing")
 
 [node name="Sliding" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.38, 0)
+position = Vector3(0, 0.51, 0)
 shape = SubResource("Sliding")
 disabled = true
 

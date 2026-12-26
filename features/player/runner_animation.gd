@@ -32,9 +32,9 @@ const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"J
 @export_range(.0, .04) var sole_clearance: float = .025
 
 @export_group("Running posture")
-@export_range(14.0, 30.0) var run_lean_degrees: float = 17.5
-@export_range(16.0, 32.0) var sprint_lean_degrees: float = 21.5
-@export_range(0.0, 10.0) var lane_lean_degrees: float = 6.0
+@export_range(14.0, 30.0) var run_lean_degrees: float = 18.6
+@export_range(16.0, 32.0) var sprint_lean_degrees: float = 22.4
+@export_range(0.0, 10.0) var lane_lean_degrees: float = 7.0
 @export_range(.03, .4) var posture_blend_seconds: float = .12
 @export var spine_bone: StringName = &"Spine"
 @export var head_bone: StringName = &"Head"
@@ -186,7 +186,7 @@ func _apply_posture(delta: float) -> void:
 	var bank := 0.0
 	if motion == &"Run" or motion == &"Sprint":
 		# Preserve the clip's phase-dependent pitch around its authored mean.
-		pitch = sprint_lean_degrees - 21.5 if motion == &"Sprint" else run_lean_degrees - 17.5
+		pitch = sprint_lean_degrees - 22.4 if motion == &"Sprint" else run_lean_degrees - 18.6
 		bank = lane_lean_degrees * clampf(runner.velocity.x / runner.movement.lane_speed, -1.0, 1.0)
 	var weight := 1.0 - exp(-3.0 * delta / posture_blend_seconds)
 	_pitch_offset = lerpf(_pitch_offset, pitch, weight)

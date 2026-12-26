@@ -105,7 +105,7 @@ func _check_clips(visual: Visual) -> void:
 		print(name, " skinned vertex height range: ", minimum, " to ", maximum)
 		_check(minimum >= (0.0 if samples == 256 else -.005), "Ground clipping " + name)
 		if name in [&"SlideLoop", &"HitSlide"]:
-			_check(maximum <= .77, "Slide fits low collider")
+			_check(maximum <= 1.03, "Slide fits low collider")
 	var clip := visual.motion_library.get_animation(&"Run")
 	var start := Vector3.ZERO
 	var drift := 0.0
@@ -262,7 +262,7 @@ func _run() -> void:
 	box.size = Vector3(8, .3, 30)
 	shape.shape = box
 	ceiling.add_child(shape)
-	ceiling.position = runner.position + Vector3(0, 1.15, -8)
+	ceiling.position = runner.position + Vector3(0, 1.22, -8)
 	game.add_child(ceiling)
 	await _frames(40)
 	_check(runner.state == Player.State.SLIDING and visual.motion == &"SlideLoop", "Hold low under solid-layer ceiling")

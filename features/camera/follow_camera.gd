@@ -190,7 +190,7 @@ func _frame_height(height: float, distance: float, point: Vector3) -> float:
 	var depth := maxf(.5, distance - .45)
 	var height_limit := character_height
 	if _runner and _runner.state == Player.State.SLIDING:
-		height_limit = .78
+		height_limit = 1.02
 	var minimum := point.y + height_limit - depth * tan(top_angle - deg_to_rad(downward_tilt))
 	var maximum := point.y + depth * tan(bottom_angle + deg_to_rad(downward_tilt))
 	return clampf(height, minimum, maxf(minimum, maximum))

@@ -9,25 +9,25 @@ const RUN_SECONDS := CYCLE / 30.0
 # Per-leg frames from strike, forward reach, ankle height and pitch.
 # Match five metres of travel per cycle through the flat support interval.
 const FOOT := [
-	[0, .365, .120, 0.0], [4, -.260, .120, 0.0],
-	[6, -.497, .211, 32.0], [8, -.584, .284, 53.0],
-	[12, -.706, .433, 79.0], [16, -.605, .489, 85.0],
-	[20, -.372, .601, 74.0], [24, -.070, .642, 53.0],
-	[26, .156, .563, 32.0], [28, .361, .455, 14.0],
-	[30, .555, .241, -6.0], [31, .509, .154, -5.0], [32, .365, .120, 0.0]]
+	[0, .392, .120, 0.0], [4, -.233, .120, 0.0],
+	[6, -.518, .228, 36.0], [8, -.628, .318, 58.0],
+	[12, -.748, .468, 84.0], [16, -.652, .548, 90.0],
+	[20, -.418, .688, 80.0], [24, -.078, .742, 58.0],
+	[26, .178, .638, 36.0], [28, .402, .508, 16.0],
+	[30, .592, .262, -7.0], [31, .538, .158, -5.0], [32, .392, .120, 0.0]]
 # Left support first internally for the slide's lunge. Run starts half a
 # cycle later on the right. Frame, height, hip/chest yaw, weight shift, pitch.
 const BODY := [
-	[0, .832, -5.0, 7.0, .011, 17.5], [4, .806, 0.0, 1.0, .016, 19.0],
-	[8, .851, 5.0, -7.0, .005, 17.0], [12, .878, 8.0, -10.0, -.009, 15.5],
-	[16, .832, 5.0, -7.0, -.011, 17.5], [20, .806, 0.0, -1.0, -.016, 19.0],
-	[24, .851, -5.0, 7.0, -.005, 17.0], [28, .878, -8.0, 10.0, .009, 15.5],
-	[32, .832, -5.0, 7.0, .011, 17.5]]
+	[0, .828, -6.5, 9.0, .014, 18.4], [4, .798, 0.0, 1.5, .020, 19.5],
+	[8, .854, 6.5, -9.0, .006, 17.6], [12, .886, 10.0, -12.0, -.012, 16.2],
+	[16, .828, 6.5, -9.0, -.014, 18.4], [20, .798, 0.0, -1.5, -.020, 19.5],
+	[24, .854, -6.5, 9.0, -.006, 17.6], [28, .886, -10.0, 12.0, .012, 16.2],
+	[32, .828, -6.5, 9.0, .014, 18.4]]
 # Upper arm swing, elbow flexion, lateral elbow drive.
-const ARM := [[0, -74.0, 79.0, .44], [4, -39.0, 85.0, .32],
-	[8, 7.0, 97.0, .23], [12, 29.0, 101.0, .19],
-	[16, 17.0, 92.0, .22], [20, -7.0, 88.0, .27],
-	[24, -43.0, 82.0, .37], [28, -83.0, 79.0, .47], [32, -74.0, 79.0, .44]]
+const ARM := [[0, -88.0, 82.0, .54], [4, -48.0, 88.0, .40],
+	[8, 10.0, 98.0, .28], [12, 38.0, 104.0, .24],
+	[16, 22.0, 94.0, .27], [20, -10.0, 90.0, .34],
+	[24, -52.0, 84.0, .46], [28, -96.0, 82.0, .56], [32, -88.0, 82.0, .54]]
 
 var skeleton: Skeleton3D
 var library := AnimationLibrary.new()
@@ -186,21 +186,21 @@ func _arm(side: String, sign_value: float, swing: float, elbow: float, outward: 
 func _run_pose(phase: float, sprint: bool = false) -> void:
 	var torso := _sample(BODY, phase)
 	var lean := torso[4] + (4.0 if sprint else 0.0)
-	_pelvis(Vector3(torso[3], torso[0], 0), torso[1], 0.0, 10.0 if sprint else 8.0)
-	_orient("Spine", lean + 2.5, torso[2] * .25)
+	_pelvis(Vector3(torso[3], torso[0], 0), torso[1], 0.0, 10.0 if sprint else 8.5)
+	_orient("Spine", lean + 2.5, torso[2] * .28)
 	_orient("Chest", lean + 4.0, torso[2])
 	# Counter-extend through the neck rather than tipping the entire model.
 	# The head looks ahead while the torso carries the athletic forward slant.
-	_orient("Neck", 12.0 if sprint else 10.0, torso[2] * .20)
+	_orient("Neck", 12.0 if sprint else 10.0, torso[2] * .22)
 	_orient("Head", 3.0, 0.0)
 	for side in [".L", ".R"]:
 		var sign_value := 1.0 if side == ".L" else -1.0
 		var p := fposmod(phase + (0.0 if side == ".L" else .5), 1.0)
 		var foot := _sample(FOOT, p)
-		_leg(side, Vector3(sign_value * .075, foot[1], foot[0]), foot[2], Vector3(sign_value * .1, 0, 1))
+		_leg(side, Vector3(sign_value * .092, foot[1], foot[0]), foot[2], Vector3(sign_value * .12, 0, 1))
 		_orient("Clavicle" + side, lean + 4.0, torso[2])
 		var arm := _sample(ARM, p)
-		_arm(side, sign_value, arm[0] * (1.06 if sprint else 1.0), arm[1], arm[2])
+		_arm(side, sign_value, arm[0] * (1.08 if sprint else 1.0), arm[1], arm[2] * (1.08 if sprint else 1.0))
 
 
 # Pose channels in rig space (+Z forward). Hips, pitch, twist, left and
@@ -212,7 +212,7 @@ const TUCK := [.81, 25, -6, -.11, .48, 36, .33, .51, 18, 29, 83, -51, 77]
 const OPEN := [.80, 26, -4, .04, .39, 22, .40, .38, 5, 16, 66, -39, 58]
 const STRIKE := [.82, 21, -5, -.18, .155, 10, .30, .121, 0, 8, 59, -47, 57]
 const READY := [.728, 28, -4, -.28, .174, 16, .08, .122, 0, 7, 74, -46, 73]
-const STEP := [.832, 18, -7, -.605, .489, 85, .365, .121, 0, 17, 92, -74, 79]
+const STEP := [.828, 18.4, -9, -.652, .548, 90, .392, .121, 0, 22, 94, -88, 82]
 
 
 func _athletic_pose(a: Array, b: Array, weight: float) -> void:
@@ -247,51 +247,73 @@ func _impact(name: StringName, phase: float) -> void:
 
 
 func _slide_pose(rise: float, settle: float = 0.0) -> void:
-	# Fold the right knee out to the side, brace with the right arm.
+	# Reference slide: long lead leg, tucked trail knee, torso 30-40°,
+	# head forward, right hand supporting, left arm trailing.
 	var t := smoothstep(0, 1, rise)
-	var pitch := lerpf(66.0 + settle * 2, 34.0, t)
-	_pelvis(Vector3(0, lerpf(.207 - settle * .012, .54, t), -.015), -9, 0, pitch * .45)
-	_orient("Spine", pitch, -5)
-	_orient("Chest", pitch + 4, 12)
-	_orient("Neck", pitch * .75)
-	_orient("Head", pitch * .52)
-	_leg(".L", Vector3(.105, .14, .785).lerp(Vector3(.10, .125, .28), t),
-		lerpf(-8, 0, t), Vector3(.15, 1 - t, .15 + t))
-	_leg(".R", Vector3(-.145, .126, -.065).lerp(Vector3(-.10, .16, -.27), t),
-		lerpf(-3, 10, t), Vector3(-.60 + .40 * t, .42 * (1 - t), .52 + t))
-	_orient("Clavicle.L", pitch, 12)
-	_orient("Clavicle.R", pitch, 12)
-	_arm(".L", 1, lerpf(-92, -57, t), lerpf(24, 52, t), .46)
-	# Reach around the folded knee with the outside hand.
-	_point("UpperArm.R", Vector3(-.61, -.43, -.88).lerp(Vector3(-.41, -.94, -.34), t))
-	_point("Forearm.R", Vector3(-.18, -.76, -.66).lerp(Vector3(.28, -.64, .77), t))
-	_point("Hand.R", Vector3(-.12, -.65, -.76).lerp(Vector3(.37, -.62, .77), t))
+	var pitch := lerpf(40.0 + settle * 1.5, 22.0, t)
+	_pelvis(Vector3(lerpf(.018, 0.0, t), lerpf(.246 - settle * .006, .58, t), lerpf(-.070, 0.0, t)),
+		lerpf(-10.0, -6.0, t), lerpf(3.0, 0.0, t), lerpf(2.0, 8.0, t))
+	_orient("Spine", pitch, lerpf(-5.0, -2.0, t))
+	_orient("Chest", pitch + 2.0, lerpf(7.0, 3.0, t))
+	_orient("Neck", lerpf(13.0, 8.0, t), 1.0)
+	_orient("Head", lerpf(12.0, 4.0, t))
+	_leg(".L", Vector3(.068, .134, .790).lerp(Vector3(.10, .145, .30), t),
+		lerpf(0.0, 4.0, t), Vector3(.05, .08, 1.0))
+	# Drive the trail knee into the floor so the shin folds under the hip.
+	_leg(".R", Vector3(-.160, .152, -.450).lerp(Vector3(-.10, .168, -.26), t),
+		lerpf(2.0, 12.0, t), Vector3(-.22, -.075, -.24))
+	_orient("Clavicle.L", pitch, 6.0)
+	_orient("Clavicle.R", pitch, 8.0)
+	# Left arm trails behind the torso for balance.
+	_arm(".L", 1, lerpf(-82.0, -24.0, t), lerpf(22.0, 68.0, t))
+	_point("Hand.L", Vector3(.08, -.12, -.99).lerp(Vector3(.10, -.42, -.90), t))
+	# Right hand plants beside the hip, then lifts on recovery.
+	_point("UpperArm.R", Vector3(-.22, -.97, .08).lerp(Vector3(-.32, -.92, -.10), t))
+	_point("Forearm.R", Vector3(-.08, -.99, .12).lerp(Vector3(.16, -.80, .40), t))
+	_point("Hand.R", Vector3(-.04, -.42, .90).lerp(Vector3(.20, -.70, .50), t))
 
 
 func _slide_transition(phase: float, entering: bool) -> void:
-	# A supported drop precedes the leg extension. Keep the exit compact
-	# until both feet have come back under the hips.
-	var progress := 1.0 - phase if entering else phase
-	if progress < .53:
-		var settle := smoothstep(.0, .14, progress) * (1.0 - smoothstep(.14, .38, progress))
-		_slide_pose(progress / .53, settle if entering else 0.0)
-		return
-	_slide_pose(1.0)
-	var low: Array[Transform3D] = []
-	for i in skeleton.get_bone_count():
-		low.append(skeleton.get_bone_pose(i))
+	# Blend continuously from the run or ready pose into the low slide.
+	# Feet follow a lifted path so the right toe does not arc through the floor.
+	var drop := phase if entering else 1.0 - phase
 	if entering:
 		_run_pose(.5)
 	else:
 		_athletic_pose(READY, READY, 0)
-	var t := smoothstep(.53, 1, progress)
+	var start_left := _global_pose(skeleton.find_bone("Foot.L")).origin
+	var start_right := _global_pose(skeleton.find_bone("Foot.R")).origin
+	var start: Array[Transform3D] = []
+	for i in skeleton.get_bone_count():
+		start.append(skeleton.get_bone_pose(i))
+	_slide_pose(1.0 - drop, .12 * sin(drop * PI) if entering else 0.0)
+	var t := smoothstep(0.0, 1.0, drop)
 	for i in range(1, skeleton.get_bone_count()):
-		skeleton.set_bone_pose(i, low[i].interpolate_with(skeleton.get_bone_pose(i), t))
-	var left := STEP if entering else READY
-	_leg(".L", Vector3(.10, .125, .28).lerp(Vector3(.095, left[4], left[3]), t),
-		lerpf(0, left[5], t), Vector3(.15, 0, 1))
-	_leg(".R", Vector3(-.10, .16, -.27).lerp(Vector3(-.095, left[7], left[6]), t),
-		lerpf(10, left[8], t), Vector3(-.18, 0, 1))
+		skeleton.set_bone_pose(i, start[i].interpolate_with(skeleton.get_bone_pose(i), t))
+	var end_left := Vector3(.068, .134, .790).lerp(Vector3(.10, .145, .30), 1.0 - drop)
+	var end_right := Vector3(-.160, .152, -.450).lerp(Vector3(-.10, .168, -.26), 1.0 - drop)
+	var lift := .045 * sin(drop * PI)
+	var left := start_left.lerp(end_left, t)
+	var right := start_right.lerp(end_right, t)
+	left.y = maxf(left.y, .148) + lift
+	right.y = maxf(right.y, .140) + lift
+	_leg(".L", left, lerpf(0.0, 6.0, t), Vector3(.10, .04, 1.0))
+	_leg(".R", right, lerpf(12.0, 16.0, t), Vector3(-.22, -.075, -.24).lerp(Vector3(-.20, .04, 1.0), 1.0 - drop))
+	_lift_low_feet()
+	_lift_low_feet()
+
+
+func _lift_low_feet() -> void:
+	for side in [".L", ".R"]:
+		var toes := skeleton.find_bone("Toes" + side)
+		var foot := skeleton.find_bone("Foot" + side)
+		var toe_y := _global_pose(toes).origin.y
+		if toe_y >= .056:
+			continue
+		var ankle := _global_pose(foot).origin
+		ankle.y += .056 - toe_y + .018
+		var pole := Vector3(.12 if side == ".L" else -.12, 0.0, 1.0)
+		_leg(side, ankle, 10.0, pole)
 
 
 # The lead arm braces before the trailing leg steps through. Keep both
@@ -308,12 +330,9 @@ func _reaction_pose(name: StringName, phase: float) -> void:
 	var pulse := rise * (1.0 - release)
 	match name:
 		&"HitSlide":
-			_slide_pose(0, pulse * .22)
-			_orient("Chest", 70 - pulse * 4, 12 - pulse * 13)
-			_orient("Head", 34 - pulse * 6)
-			_point("Forearm.R", Vector3(-.18 - .27 * pulse, -.76 + .18 * pulse, -.66))
-			_point("Hand.R", Vector3(-.12, -.65, -.76))
-			_arm(".L", 1, -92 - pulse * 20, 24 + pulse * 11, .46 + pulse * .23)
+			_slide_pose(0, pulse * .16)
+			_arm(".L", 1, -82 - pulse * 6, 22 + pulse * 6)
+			_point("Hand.L", Vector3(.08, -.10, -.99))
 		&"HitAirborne":
 			var recoil := [.765, 10, 14, -.34, .38, 37, .27, .47, 5, 49, 65, -68, 47]
 			if phase < .42:
@@ -431,7 +450,12 @@ func _bake(name: StringName, seconds: float, loop: bool) -> void:
 	clip.length = seconds
 	clip.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	# Extra samples around near-extension prevent the ankle dipping between keys.
-	var frames := 128 if name in [&"Run", &"Sprint"] else ceili(seconds * (120.0 if name != &"FrontFlip" else 60.0))
+	var sample_rate := 120.0
+	if name == &"FrontFlip":
+		sample_rate = 60.0
+	elif name in [&"SlideEnter", &"SlideExit"]:
+		sample_rate = 240.0
+	var frames := 128 if name in [&"Run", &"Sprint"] else ceili(seconds * sample_rate)
 	for i in range(1, skeleton.get_bone_count()):
 		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 		clip.track_set_path(track, NodePath("Athlete/Skeleton3D:" + skeleton.get_bone_name(i)))

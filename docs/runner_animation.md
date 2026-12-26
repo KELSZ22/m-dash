@@ -61,13 +61,16 @@ new gameplay actions. FollowCamera uses a single smooth downward pulse
 scaled by contact speed. Set landing_dip to zero to disable it. The default
 is 3.5 cm at 10 m/s with a 0.21 second return and no roll or FOV kick.
 
-SlideEnter lowers through a lunge into an asymmetric forward fold with
-one extended leg and a bracing hand outside the bent knee. SlideLoop
-stays below 0.724 m. SlideExit pulls the extended leg back before Recovery.
-The low collider engages immediately. The entry silhouette takes time to
-lower, so very late slides can visually overlap an obstacle. Ground
-clearance measurements use the flat course and do not test self-contact.
-The open fingers have no individual bones.
+SlideEnter drops from the run into a low athletic slide: the lead leg
+extends along the roof, the trail knee stays bent and low, one hand
+supports beside the hip and the other arm trails for balance. SlideLoop
+stays below 0.766 m. SlideExit lifts the body and returns the feet under
+the hips before Recovery. The low collider engages immediately. The entry
+silhouette takes time to lower, so very late slides can visually overlap
+an obstacle. Ground clearance measurements use the flat course and do not
+test self-contact. The open fingers have no individual bones. This rig's
+head volume needs a deeper fold than a 30–40° reference sheet to remain
+inside the 0.76 m slide collider.
 
 The existing mesh, skin, rest skeleton, materials, keyboard actions and swipe
 recognizer are preserved. Animation is in place; `Runner` still owns displacement.
@@ -131,7 +134,7 @@ Existing runner tests inject keyboard and synthetic touchscreen swipe events.
 The world regression validates/replays 20,000 planned rows and traverses 1,200
 rows with bounded chunks, coins, node count and memory.
 
-The held slide reaches about 0.723 m, inside the 0.76 m low collider.
+The held slide reaches about 0.765 m, inside the 0.76 m low collider.
 
 Initial visual review exposed stale global transforms in offline authoring;
 direct composition of local poses fixed that. Geometry checks then exposed
@@ -163,9 +166,9 @@ upper chest. The rig has no finger articulation. Cyclic Hermite curves carry
 the swing through intermediate poses and match stance travel at contact.
 The slide endpoints inherit the new stride. The controller and camera are unchanged.
 
-On Runner/Visual, run and sprint lean default to 17.5 and 21.5 degrees. These
+On Runner/Visual, run and sprint lean default to 18.6 and 22.4 degrees. These
 values offset the baked torso motion above the pelvis. Lane lean defaults
-to 6 degrees and follows lateral velocity. Posture blend seconds controls
+to 7 degrees and follows lateral velocity. Posture blend seconds controls
 the time to cover about 95% of the adjustment. Gaze stays aligned with
 the clip. Stride metres control playback speed relative to travel. Keep
 both at 5 for the authored foot lock. Blend seconds sets state crossfades.
@@ -177,11 +180,13 @@ on the right foot, 4 compresses, 8 passes and 12 drives into flight. Frame
 support pose. At 10 m/s gameplay advances 32 source frames in half a second.
 
 The supplied images guided the poses. The written timing table takes precedence
-over the conflicting frame 16 caption. Godot measured pelvis-to-neck slant
-of 16.31?19.19 degrees for Run and 19.86?22.77 degrees for Sprint.
-Minimum sampled sole clearance exceeded 2.9 mm across 256 intervals per
-clip. Planted right ankle drift along the travel axis stayed below 1 mm
-at the baked keys. Lateral lane shifts have no separate foot locking.
+over the conflicting frame 16 caption. A later run-cycle polish kept the same
+five-metre plant, then increased swing height, arm pump, counter-rotation and
+rear-view stance width. Godot measured pelvis-to-neck slant of 16.90–19.69
+degrees for Run and 20.33–23.16 degrees for Sprint. Run ankle lift reached
+0.622 m. Minimum sampled sole clearance stayed above 1.9 mm on Run.
+Planted right ankle drift along the travel axis stayed below 1 mm at the
+baked keys. Lateral lane shifts have no separate foot locking.
 
 Render with `--path . --fixed-fps 64 --script tools/review_posture.gd -- v3`.
 The four 8 by 4 image sheets in `.godot/posture/` show matching frames

@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "blender": {
+      "command": "/mnt/storage/Linux/Apps/uv/bin/uvx",
+      "args": ["--python", "3.11", "mcp-for-blender"],
+      "env": {
+        "UV_CACHE_DIR": "/mnt/storage/Linux/Apps/uv/cache",
+        "UV_PYTHON_INSTALL_DIR": "/mnt/storage/Linux/Apps/uv/python",
+        "UV_PYTHON_PREFERENCE": "only-managed",
+        "BLENDER_HOST": "localhost",
+        "BLENDER_PORT": "9876",
+        "DISABLE_TELEMETRY": "true",
+        "BLENDERMCP_NO_UPDATE_CHECK": "1"
+      }
+    },
+    "godot": {
+      "command": "/home/kelszdev/.nvm/versions/node/v24.22.1/bin/node",
+      "args": ["/mnt/storage/Linux/Apps/godot-mcp/build/index.js"],
+      "env": {
+        "GODOT_PATH": "/mnt/storage/Linux/Apps/bin/godot",
+        "DEBUG": "true"
+      }
+    }
+  }
+}
