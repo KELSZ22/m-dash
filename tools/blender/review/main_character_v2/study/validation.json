@@ -1,0 +1,84 @@
+{
+  "blender": "5.3.1",
+  "engine": "BLENDER_EEVEE",
+  "totals": {
+    "vertices": 1998,
+    "triangles": 3490,
+    "quads": 1510,
+    "degenerate": 0,
+    "flat_faces": 0
+  },
+  "parts": {
+    "Shin_instep": {
+      "vertices": 116,
+      "triangles": 202,
+      "quads": 78,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Shin_instep.001": {
+      "vertices": 116,
+      "triangles": 202,
+      "quads": 78,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Head_neck": {
+      "vertices": 324,
+      "triangles": 612,
+      "quads": 306,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Portrait": {
+      "vertices": 242,
+      "triangles": 256,
+      "quads": 82,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Crown and fringe": {
+      "vertices": 438,
+      "triangles": 776,
+      "quads": 282,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Sando": {
+      "vertices": 198,
+      "triangles": 352,
+      "quads": 176,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Arm and hand": {
+      "vertices": 146,
+      "triangles": 284,
+      "quads": 132,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Wristband": {
+      "vertices": 20,
+      "triangles": 36,
+      "quads": 10,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Arm and hand.001": {
+      "vertices": 146,
+      "triangles": 284,
+      "quads": 132,
+      "degenerate": 0,
+      "flat_faces": 0
+    },
+    "Joggers": {
+      "vertices": 252,
+      "triangles": 486,
+      "quads": 234,
+      "degenerate": 0,
+      "flat_faces": 0
+    }
+  },
+  "materials": 14
+}

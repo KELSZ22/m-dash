@@ -1,0 +1,86 @@
+{
+  "Head and neck": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Expression": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 736
+  },
+  "Ear": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Ear.001": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Crown and fringe": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Sando": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 64
+  },
+  "Arm and palm": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Wristband": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Arm and palm.001": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Joggers": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 26
+  },
+  "Ankle and foot": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  },
+  "Ankle and foot.001": {
+    "loose_vertices": 0,
+    "wire_edges": 0,
+    "overused_edges": 0,
+    "flipped_edges": 0,
+    "open_edges": 0
+  }
+}

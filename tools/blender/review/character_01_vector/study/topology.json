@@ -1,0 +1,56 @@
+{
+  "Sando": {
+    "quads": 212,
+    "boundary": 38,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Shoulder_hand": {
+    "quads": 224,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Shin_instep": {
+    "quads": 194,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Shoulder_hand.001": {
+    "quads": 224,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Shin_instep.001": {
+    "quads": 194,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Navy": {
+    "quads": 224,
+    "boundary": 56,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Head_neck": {
+    "quads": 324,
+    "boundary": 36,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Expression": {
+    "quads": 98,
+    "boundary": 296,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "Swept_hair": {
+    "quads": 165,
+    "boundary": 14,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  }
+}

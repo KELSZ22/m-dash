@@ -1,0 +1,28 @@
+{
+  "file": "main_character.glb",
+  "bytes": 246248,
+  "mesh_objects": 16,
+  "triangles": 3472,
+  "degenerate_triangles": 0,
+  "imported_smooth_faces": 3212,
+  "materials": [
+    "vector_cotton"
+  ],
+  "unassigned_faces": 0,
+  "meshes_without_vertex_colors": [],
+  "bounds_m_blender_xyz": [
+    [
+      -0.29295,
+      -0.1395,
+      0.0
+    ],
+    [
+      0.29295,
+      0.18725,
+      1.75852
+    ]
+  ],
+  "feet_at_ground": true,
+  "within_target": true,
+  "within_limit": true
+}

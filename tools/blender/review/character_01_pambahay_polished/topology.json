@@ -1,0 +1,362 @@
+{
+  "thumb.001": {
+    "quads": 45,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "thumb": {
+    "quads": 45,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.007": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.006": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.005": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.004": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.003": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.002": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger.001": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "finger": {
+    "quads": 42,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "ear_fold.001": {
+    "quads": 12,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "ear_fold": {
+    "quads": 12,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "ear.001": {
+    "quads": 24,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "ear": {
+    "quads": 24,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "arms": {
+    "quads": 480,
+    "boundary": 24,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "face": {
+    "quads": 510,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "mouth": {
+    "quads": 15,
+    "boundary": 32,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lip": {
+    "quads": 9,
+    "boundary": 20,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "nostril": {
+    "quads": 6,
+    "boundary": 14,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "eye": {
+    "quads": 18,
+    "boundary": 38,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "iris": {
+    "quads": 40,
+    "boundary": 20,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "glint": {
+    "quads": 0,
+    "boundary": 10,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lid": {
+    "quads": 15,
+    "boundary": 32,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "waterline": {
+    "quads": 12,
+    "boundary": 26,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "brow": {
+    "quads": 15,
+    "boundary": 32,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "nostril.001": {
+    "quads": 6,
+    "boundary": 14,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "eye.001": {
+    "quads": 18,
+    "boundary": 38,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "iris.001": {
+    "quads": 40,
+    "boundary": 20,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "glint.001": {
+    "quads": 0,
+    "boundary": 10,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lid.001": {
+    "quads": 15,
+    "boundary": 32,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "waterline.001": {
+    "quads": 12,
+    "boundary": 26,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "brow.001": {
+    "quads": 15,
+    "boundary": 32,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "hair_base": {
+    "quads": 96,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.001": {
+    "quads": 24,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.002": {
+    "quads": 24,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.003": {
+    "quads": 24,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.004": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.005": {
+    "quads": 12,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.006": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.007": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.008": {
+    "quads": 12,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.009": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.010": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "lock.011": {
+    "quads": 18,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "neck_and_shoulders": {
+    "quads": 162,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "sando": {
+    "quads": 760,
+    "boundary": 100,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "shorts": {
+    "quads": 404,
+    "boundary": 80,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "leg_and_foot": {
+    "quads": 320,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.001": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.002": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.003": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.004": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "leg_and_foot.001": {
+    "quads": 320,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.005": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.006": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.007": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.008": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  },
+  "toe.009": {
+    "quads": 40,
+    "boundary": 0,
+    "overused_edges": 0,
+    "inconsistent_winding": 0
+  }
+}

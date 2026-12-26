@@ -15,9 +15,21 @@ var lane: int = 0
 var state: State = State.RUNNING
 var _remaining: float = 0.0
 var _action: StringName
+var _clearance_query := PhysicsShapeQueryParameters3D.new()
 
 @onready var standing: CollisionShape3D = $Standing
 @onready var sliding: CollisionShape3D = $Sliding
+
+
+func _ready() -> void:
+	_clearance_query.shape = standing.shape.duplicate()
+	if _clearance_query.shape is BoxShape3D and sliding.shape is BoxShape3D:
+		var box := _clearance_query.shape as BoxShape3D
+		var low := sliding.shape as BoxShape3D
+		# Protect the head and trailing shoulder through the full recovery arc.
+		box.size.x = maxf(box.size.x, low.size.x)
+		box.size.z = maxf(box.size.z, low.size.z)
+	_clearance_query.exclude = [get_rid()]
 
 
 func command(action: StringName) -> void:
@@ -38,14 +50,16 @@ func _physics_process(delta: float) -> void:
 		return
 	if state == State.SLIDING:
 		_remaining -= delta
-		if _remaining <= 0 and _can_stand():
+		if not is_on_floor():
+			_set_state(State.AIRBORNE)
+		elif _remaining <= 0 and _can_stand():
 			_set_state(State.RUNNING)
 	elif state == State.RUNNING and is_on_floor():
 		if _action == &"jump":
 			velocity.y = movement.jump_speed
 			_set_state(State.AIRBORNE)
 		elif _action == &"slide":
-			_remaining = movement.slide_seconds
+			_remaining = maxf(movement.slide_seconds, movement.slide_entry_seconds)
 			_set_state(State.SLIDING)
 	_action = &""
 	velocity.x = clampf((lane * lane_width - position.x) / delta,
@@ -80,11 +94,11 @@ func pass_hazard(body: PhysicsBody3D) -> void:
 
 
 func _can_stand() -> bool:
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = standing.shape
-	query.transform = standing.global_transform
-	query.collision_mask = 2 # Obstacles only, excluding the floor.
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	_clearance_query.transform = standing.global_transform
+	_clearance_query.collision_mask = collision_mask
+	# Exclude floor contact while checking ceilings on every solid layer we use.
+	_clearance_query.transform.origin.y += .01
+	return get_world_3d().direct_space_state.intersect_shape(_clearance_query, 1).is_empty()
 
 
 func stop() -> void:
@@ -99,5 +113,4 @@ func _set_state(next: State) -> void:
 	if state != State.STOPPED:
 		standing.disabled = state == State.SLIDING
 		sliding.disabled = not standing.disabled
-		$Visual.scale.y = 0.42 if standing.disabled else 1.0
 	state_changed.emit(state)

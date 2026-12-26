@@ -1,0 +1,30 @@
+{
+  "file": "assets/models/characters/character_01.glb",
+  "bytes": 437016,
+  "mesh_objects": 1,
+  "triangles": 5976,
+  "within_3000_to_6000": true,
+  "degenerate_triangles": 0,
+  "imported_smooth_faces": 4607,
+  "materials": [
+    "streetwear"
+  ],
+  "unassigned_faces": 0,
+  "meshes_without_vertex_colors": [],
+  "bounds_m_blender_xyz": [
+    [
+      -0.45693,
+      -0.16,
+      0.0
+    ],
+    [
+      0.45693,
+      0.205,
+      1.79978
+    ]
+  ],
+  "feet_at_ground": true,
+  "source_flat_faces": 2333,
+  "source_smooth_faces": 254,
+  "blender": "5.3.1"
+}

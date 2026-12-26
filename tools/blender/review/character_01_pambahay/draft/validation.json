@@ -1,0 +1,30 @@
+{
+  "file": "tools/blender/review/character_01_pambahay/draft/character_01_pambahay.glb",
+  "bytes": 296964,
+  "mesh_objects": 1,
+  "triangles": 8620,
+  "degenerate_triangles": 0,
+  "imported_smooth_faces": 8103,
+  "materials": [
+    "pambahay"
+  ],
+  "unassigned_faces": 0,
+  "meshes_without_vertex_colors": [],
+  "bounds_m_blender_xyz": [
+    [
+      -0.36773,
+      -0.13293,
+      0.0
+    ],
+    [
+      0.36773,
+      0.20721,
+      1.79974
+    ]
+  ],
+  "feet_at_ground": true,
+  "within_12000": true,
+  "source_flat_faces": 358,
+  "source_smooth_faces": 3728,
+  "blender": "5.3.1"
+}

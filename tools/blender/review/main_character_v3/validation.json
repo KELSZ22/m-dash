@@ -1,0 +1,212 @@
+{
+  "blender": "5.3.1",
+  "engine": "BLENDER_EEVEE",
+  "cage": {
+    "vertices": 8429,
+    "triangles": 15828,
+    "quads": 7413,
+    "degenerate": 0,
+    "flat_faces": 0
+  },
+  "evaluated": {
+    "vertices": 124773,
+    "triangles": 248506,
+    "quads": 124220,
+    "degenerate": 0,
+    "flat_faces": 0
+  },
+  "parts": {
+    "Head and neck": {
+      "cage": {
+        "vertices": 960,
+        "triangles": 1916,
+        "quads": 928,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 15106,
+        "triangles": 30208,
+        "quads": 15104,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Expression": {
+      "cage": {
+        "vertices": 880,
+        "triangles": 986,
+        "quads": 460,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 880,
+        "triangles": 986,
+        "quads": 460,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Ear": {
+      "cage": {
+        "vertices": 112,
+        "triangles": 220,
+        "quads": 98,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 1682,
+        "triangles": 3360,
+        "quads": 1680,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Ear.001": {
+      "cage": {
+        "vertices": 112,
+        "triangles": 220,
+        "quads": 98,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 1682,
+        "triangles": 3360,
+        "quads": 1680,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Crown and fringe": {
+      "cage": {
+        "vertices": 1288,
+        "triangles": 2440,
+        "quads": 969,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 18124,
+        "triangles": 36112,
+        "quads": 18056,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Sando": {
+      "cage": {
+        "vertices": 510,
+        "triangles": 960,
+        "quads": 480,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 15612,
+        "triangles": 31232,
+        "quads": 15616,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Arm and palm": {
+      "cage": {
+        "vertices": 990,
+        "triangles": 1976,
+        "quads": 964,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 15666,
+        "triangles": 31328,
+        "quads": 15664,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Wristband": {
+      "cage": {
+        "vertices": 96,
+        "triangles": 188,
+        "quads": 80,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 1410,
+        "triangles": 2816,
+        "quads": 1408,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Arm and palm.001": {
+      "cage": {
+        "vertices": 990,
+        "triangles": 1976,
+        "quads": 964,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 15666,
+        "triangles": 31328,
+        "quads": 15664,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Joggers": {
+      "cage": {
+        "vertices": 1213,
+        "triangles": 2398,
+        "quads": 1180,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 19101,
+        "triangles": 38096,
+        "quads": 19048,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Ankle and foot": {
+      "cage": {
+        "vertices": 639,
+        "triangles": 1274,
+        "quads": 596,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 9922,
+        "triangles": 19840,
+        "quads": 9920,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    },
+    "Ankle and foot.001": {
+      "cage": {
+        "vertices": 639,
+        "triangles": 1274,
+        "quads": 596,
+        "degenerate": 0,
+        "flat_faces": 0
+      },
+      "evaluated": {
+        "vertices": 9922,
+        "triangles": 19840,
+        "quads": 9920,
+        "degenerate": 0,
+        "flat_faces": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "editable_vertices": 1830,
+  "editable_quads": 1790,
+  "mirrored_vertices": 3582,
+  "mirrored_faces": 3580,
+  "non_manifold": 0,
+  "wrong_winding": 0,
+  "disconnected_vertices": 0,
+  "degenerate_faces": 0,
+  "volume": 0.05277487704689712,
+  "bones": 22,
+  "preview_vertices": 14322,
+  "preview_triangles": 28640,
+  "nonadjacent_intersections": 0,
+  "packed_reference_images": 4,
+  "interior_bones": 21
+}

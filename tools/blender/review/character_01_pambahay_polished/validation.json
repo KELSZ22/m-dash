@@ -1,0 +1,31 @@
+{
+  "file": "assets/models/characters/character_01_pambahay_polished.glb",
+  "bytes": 565968,
+  "mesh_objects": 1,
+  "triangles": 9432,
+  "degenerate_triangles": 0,
+  "imported_smooth_faces": 9083,
+  "materials": [
+    "pambahay_matte"
+  ],
+  "unassigned_faces": 0,
+  "meshes_without_vertex_colors": [],
+  "bounds_m_blender_xyz": [
+    [
+      -0.38556,
+      -0.13583,
+      0.0
+    ],
+    [
+      0.38556,
+      0.20389,
+      1.79919
+    ]
+  ],
+  "feet_at_ground": true,
+  "within_target": true,
+  "within_12000": true,
+  "source_flat_faces": 404,
+  "source_smooth_faces": 4134,
+  "blender": "5.3.1"
+}
