@@ -2,9 +2,11 @@
 
 [ext_resource type="Script" path="res://features/catcher/catcher.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/models/characters/runner_rig.scn" id="2"]
+[ext_resource type="Resource" path="res://features/catcher/catcher_config.tres" id="3"]
 
 [node name="Catcher" type="Node3D"]
 script = ExtResource("1")
+config = ExtResource("3")
 
 [node name="Model" parent="." instance=ExtResource("2")]
 rotation_degrees = Vector3(0, 180, 0)

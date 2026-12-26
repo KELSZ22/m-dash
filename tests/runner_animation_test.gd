@@ -81,7 +81,7 @@ func _mesh_bounds(body: MeshInstance3D, skeleton: Skeleton3D) -> Vector2:
 func _check_clips(visual: Visual) -> void:
 	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
 	_check(visual.body.skin != null and skeleton.get_bone_count() == 22, "Preserve bound skeleton")
-	for name in visual.STATES + [&"Tag"]:
+	for name in visual.STATES + visual.DASH_LIBRARY.get_animation_list() + [&"Tag"]:
 		var clip := visual.motion_library.get_animation(name)
 		_check(clip != null, "Missing state clip " + name)
 		var minimum := INF
@@ -97,15 +97,33 @@ func _check_clips(visual: Visual) -> void:
 				else:
 					_check(first.distance_to(last) < .0001, "Position seam " + name)
 		var samples := 256 if name in [&"Run", &"Sprint"] else 20
+		if name.begins_with("Dash") or name.begins_with("Slide"):
+			samples = 64
 		for frame in range(samples + 1):
 			_apply(clip, skeleton, clip.length * frame / float(samples))
 			var bounds := _mesh_bounds(visual.body, skeleton)
 			minimum = minf(minimum, bounds.x)
 			maximum = maxf(maximum, bounds.y)
 		print(name, " skinned vertex height range: ", minimum, " to ", maximum)
-		_check(minimum >= (0.0 if samples == 256 else -.005), "Ground clipping " + name)
-		if name in [&"SlideLoop", &"HitSlide"]:
-			_check(maximum <= 1.03, "Slide fits low collider")
+		_check(minimum >= (0.0 if samples >= 64 else -.005), "Ground clipping " + name)
+		if name == &"SlideSustain":
+			_check(clip.loop_mode == Animation.LOOP_LINEAR, "Sustain must loop")
+			var pelvis := skeleton.find_bone("Pelvis")
+			var lead := skeleton.find_bone("Foot.L")
+			var wrist := skeleton.find_bone("Hand.R")
+			var hips := _global_pose(skeleton, pelvis).origin
+			var shoulders := _global_pose(skeleton, skeleton.find_bone("Neck")).origin
+			var hand := _global_pose(skeleton, wrist).origin
+			_check(shoulders.z < hips.z - .35 and hand.z < hips.z - .60,
+				"Deep slide lean with the brace behind the shoulders")
+			_check(hips.y < .14 and _global_pose(skeleton, lead).origin.z - hips.z > .65,
+				"Low hip and extended lead leg")
+			_check(hand.y < .08, "Supporting wrist near roof")
+			_apply(clip, skeleton, clip.length * .25)
+			_check(absf(_global_pose(skeleton, pelvis).origin.y - hips.y) > .005,
+				"Weight shifts during sustain")
+		if name in [&"SlideSustain", &"HitSlide"]:
+			_check(maximum <= 1.02, "Slide fits low collider")
 	var clip := visual.motion_library.get_animation(&"Run")
 	var start := Vector3.ZERO
 	var drift := 0.0
@@ -224,6 +242,11 @@ func _run() -> void:
 	_check(visual.motion == &"Sprint" and is_equal_approx(visual.playback_rate, 1.7 * 64.0 / 30.0), "Sprint and boost cadence")
 	runner.forward_scale = 1.0
 	_sample_blends = true
+	_check(game.get_node("Parkour").activate(1), "Dash from sprint")
+	await _frames(54)
+	print("Live dash minimum mesh height: ", _live_minimum)
+	_check(_live_minimum >= 0, "Live dash foot contact")
+	_live_minimum = INF
 	runner.command(&"jump")
 	await _frames(4)
 	_check(visual.motion == &"JumpStart", "Jump state")
@@ -254,7 +277,7 @@ func _run() -> void:
 	runner.command(&"slide")
 	runner.command(&"move_right")
 	await _frames(12)
-	_check(visual.motion == &"SlideLoop" and runner.position.z < before - 1.5 and runner.lane == 0, "Slide momentum and lane change")
+	_check(visual.motion == &"SlideSustain" and runner.position.z < before - 1.5 and runner.lane == 0, "Slide momentum and lane change")
 	# A ceiling on the floor's layer must also prevent standing.
 	var ceiling := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
@@ -265,7 +288,7 @@ func _run() -> void:
 	ceiling.position = runner.position + Vector3(0, 1.22, -8)
 	game.add_child(ceiling)
 	await _frames(40)
-	_check(runner.state == Player.State.SLIDING and visual.motion == &"SlideLoop", "Hold low under solid-layer ceiling")
+	_check(runner.state == Player.State.SLIDING and visual.motion == &"SlideSustain", "Hold low under solid-layer ceiling")
 	menu.open()
 	before = visual.playback.get_current_play_position()
 	await _frames(3)
@@ -280,8 +303,13 @@ func _run() -> void:
 	for offset in [5, 11, 17]:
 		await _frames(offset)
 		runner.command(&"slide")
-		await _frames(68)
-		_check(visual.motion == &"Run", "Repeated slide recovery")
+		var sequence: Array[StringName] = []
+		for tick in 68:
+			await _frames(1)
+			if sequence.is_empty() or sequence.back() != visual.motion:
+				sequence.append(visual.motion)
+		_check(sequence == [&"SlideEnter", &"SlideSustain", &"SlideExit", &"Run"],
+			"One continuous slide, got %s" % [sequence])
 	_sample_blends = false
 	print("Live jump and slide minimum mesh height: ", _live_minimum)
 	_check(_live_minimum >= -.005, "Live crossfade ground contact")

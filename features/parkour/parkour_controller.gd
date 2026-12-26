@@ -5,9 +5,11 @@ const Stance = preload("res://features/stances/parkour_stance.gd")
 const Player = preload("res://features/player/runner.gd")
 const Ability = preload("parkour_ability.gd")
 const Effect = preload("ability_effect.gd")
+const Dash = preload("dash_effect.gd")
 const Score = preload("res://features/scoring/style_score.gd")
 const KEYS := [&"activate_ability", &"ability_two", &"ability_three"]
 
+signal dash_phase(clip: StringName, seconds: float)
 signal activated(ability: Ability)
 signal ended(ability: Ability, cancelled: bool)
 
@@ -22,6 +24,7 @@ var cooldowns: Array[float] = [0.0, 0.0, 0.0]
 var energy: float = 100.0
 var score := Score.new()
 var active: Ability
+var _dash_index := -1
 var remaining: float = 0.0
 
 
@@ -56,12 +59,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func can_activate(index: int) -> bool:
-	if player.reacting or active or index < 0 or index >= 3 or cooldowns[index] > 0:
+	if get_tree().paused or player.reacting or active or index < 0 or index >= 3 or cooldowns[index] > 0:
 		return false
 	var ability := slots[index]
 	if not ability or energy < ability.energy_cost:
 		return false
 	if player.state == Player.State.SLIDING or player.state == Player.State.STOPPED:
+		return false
+	if ability.effect is Dash and not ability.effect.allow_airborne and player.state == Player.State.AIRBORNE:
 		return false
 	if ability.minimum_airtime > 0.0 and _airtime_left() < ability.minimum_airtime:
 		return false
@@ -91,7 +96,18 @@ func activate(index: int) -> bool:
 	remaining = active.duration
 	active.effect.begin(player)
 	activated.emit(active)
+	if active and active.effect is Dash:
+		_update_dash(active.effect)
 	return true
+
+
+func _update_dash(dash: Dash) -> void:
+	var elapsed := dash.total_seconds() - remaining
+	player.forward_scale = dash.speed_at(elapsed)
+	var index := dash.phase_at(elapsed)
+	if index != _dash_index:
+		_dash_index = index
+		dash_phase.emit(dash.CLIPS[index], dash.phase_seconds(index))
 
 
 func cancel() -> void:
@@ -102,6 +118,7 @@ func cancel() -> void:
 func _end(cancelled: bool) -> void:
 	var ability := active
 	active = null
+	_dash_index = -1
 	remaining = 0
 	ability.effect.finish(player)
 	if not cancelled:
@@ -113,6 +130,10 @@ func _end(cancelled: bool) -> void:
 func _on_state(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
 		cancel()
+	elif active and active.effect is Dash:
+		# Lane changes and landing retain the boost. Jump and slide take priority.
+		if state in [Player.State.AIRBORNE, Player.State.SLIDING]:
+			cancel()
 	elif active and active.airborne_only and state != Player.State.AIRBORNE:
 		cancel()
 
@@ -146,3 +167,5 @@ func _physics_process(delta: float) -> void:
 		remaining -= delta
 		if remaining <= 0.000001:
 			_end(false)
+		elif active.effect is Dash:
+			_update_dash(active.effect)

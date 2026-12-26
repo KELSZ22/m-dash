@@ -120,7 +120,7 @@ func _scenario(expected: StringName) -> void:
 	_check(hits.size() == 1 and hits[0] == expected, "Single penalty " + expected)
 	_check(expected in seen and &"Recovery" in seen and visual.motion == &"Run", "Recovery " + expected)
 	_check(restoring and slowest < 1 and player.stumble_scale == 1 and player.position.z < -10, "Momentum " + expected)
-	_check(catcher.get("gap") > 0 and catcher.get("gap") < 1.1, "Recoverable penalty")
+	_check(not catcher.get("caught") and catcher.get("state") != catcher.RunState.CAPTURED, "Recoverable penalty")
 	_check(player.sliding.disabled and not player.standing.disabled and player.lane == direction, "Controls and collision")
 	if expected == &"HitAirborne":
 		_check(&"LandHeavy" in seen, "Failed jump absorption")
@@ -136,6 +136,15 @@ func _save(label: String) -> void:
 
 func _capture_test() -> void:
 	var restart := game.get_node("Overlay/Restart") as Button
+	var player := game.runner
+	for chunk in game.course.chunks:
+		chunk.clear_row()
+	var first := WALL.instantiate() as StaticBody3D
+	game.add_child(first)
+	first.position = player.position + Vector3.FORWARD * 4.0
+	var second := WALL.instantiate() as StaticBody3D
+	game.add_child(second)
+	second.position = player.position + Vector3.FORWARD * 8.5
 	var elapsed := 0
 	for tick in 320:
 		await physics_frame

@@ -33,6 +33,8 @@ func _ready() -> void:
 	$Overlay/Restart.pressed.connect(_restart)
 	runner.state_changed.connect(_on_state_changed)
 	$Catcher.gap_changed.connect(_show_gap)
+	$Catcher.recovery_changed.connect(_show_recovery)
+	$Catcher.state_changed.connect(_show_state)
 	$Catcher.captured.connect(_capture)
 	$Runner/Visual.capture_finished.connect(_finish_capture)
 	_show_gap($Catcher.gap)
@@ -50,13 +52,35 @@ func _physics_process(_delta: float) -> void:
 		distance_offset += REBASE
 		course.rebase(REBASE)
 		runner.position.z += REBASE
+		$Catcher.position.z += REBASE
 		$FollowCamera.position.z += REBASE
 
 
 func _show_gap(gap: float) -> void:
+	_refresh_pursuit()
+
+
+func _show_recovery(_progress: float, _required: float) -> void:
+	_refresh_pursuit()
+
+
+func _show_state(_state: int) -> void:
+	_refresh_pursuit()
+
+
+func _refresh_pursuit() -> void:
+	var catcher := $Catcher
 	var label := $Overlay/Pursuit as Label
-	label.text = "Within reach" if gap <= 0 else "Catcher  %.1f m" % gap
-	label.modulate = Color("ffae73") if gap <= .65 else Color.WHITE
+	if catcher.state == catcher.RunState.CAPTURED or catcher.gap <= 0.0:
+		label.text = "Within reach"
+		label.modulate = Color("ffae73")
+	elif catcher.state == catcher.RunState.WARNING:
+		label.text = "Catcher  %.1f m   Recover  %.1f / %.1f m" % [
+			catcher.gap, catcher.recovery_progress, catcher.config.recovery_distance]
+		label.modulate = Color("ffae73")
+	else:
+		label.text = "Catcher clear"
+		label.modulate = Color.WHITE
 
 
 func _on_coin(body: Node3D) -> void:

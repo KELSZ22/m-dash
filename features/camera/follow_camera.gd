@@ -2,12 +2,16 @@
 extends Camera3D
 
 const Player = preload("res://features/player/runner.gd")
+const Catcher = preload("res://features/catcher/catcher.gd")
+const CatcherConfig = preload("res://features/catcher/catcher_config.gd")
+const DEFAULT_CATCHER = preload("res://features/catcher/catcher_config.tres")
 
 @export var target: Node3D
+@export var catcher_config: CatcherConfig = DEFAULT_CATCHER
 @export_group("Framing")
-@export_range(2.0, 6.0) var camera_distance: float = 3.3
-@export_range(.8, 3.0) var camera_height: float = 1.85
-@export_range(0.0, 20.0) var downward_tilt: float = 8.0
+@export_range(2.0, 6.0) var camera_distance: float = 3.4
+@export_range(.8, 3.4) var camera_height: float = 2.05
+@export_range(0.0, 28.0) var downward_tilt: float = 12.0
 @export_range(60.0, 100.0) var base_fov: float = 80.0
 @export_range(.0, 1.0) var horizontal_tracking: float = .85
 @export_range(.0, 1.0) var maximum_lateral_offset: float = .35
@@ -31,7 +35,8 @@ const Player = preload("res://features/player/runner.gd")
 @export_range(.01, .2) var collision_margin: float = .04
 @export_range(1.0, 20.0) var clearance_response: float = 5.0
 @export_range(.0, .6) var obstruction_lookahead: float = .35
-@export_range(1.0, 25.0) var obstruction_response: float = 12.0
+@export_range(1.0, 25.0) var obstruction_response: float = 18.0
+@export_range(3.0, 15.0) var clearance_drop_speed: float = 9.0
 @export_range(.5, 1.5) var low_clearance_height: float = .80
 
 @export_group("Impact")
@@ -44,6 +49,8 @@ var _hit_strength := 0.0
 @export_range(0.0, .12) var landing_dip: float = .035
 @export_range(.1, .4) var landing_duration: float = .21
 
+var _slide_framing := 0.0
+var _warning_blend := 0.0
 var _anchor: Vector3
 var _last_target: Vector3
 var _dip_phase: float = 1.0
@@ -72,8 +79,10 @@ func _ready() -> void:
 	_forward_velocity = _body.velocity.z if _body else 0.0
 	if _runner and _runner.state == Player.State.RUNNING:
 		_forward_velocity = -_runner.movement.speed * _runner.forward_scale
-	# Move after player physics, animation and course origin rebasing.
-	process_physics_priority = target.process_physics_priority + 2
+	if catcher_config == null:
+		catcher_config = DEFAULT_CATCHER
+	# Move after player physics, animation, catcher state and course origin rebasing.
+	process_physics_priority = target.process_physics_priority + 3
 	projection = Camera3D.PROJECTION_PERSPECTIVE
 	keep_aspect = Camera3D.KEEP_HEIGHT
 	near = .05
@@ -127,25 +136,34 @@ func _physics_process(delta: float) -> void:
 		_anchor.z = lerpf(_anchor.z, point.z + lead, weight)
 	_anchor.x = lerpf(_anchor.x, point.x * horizontal_tracking,
 		_weight(horizontal_response, delta))
-	_anchor.x = clampf(_anchor.x, point.x - maximum_lateral_offset, point.x + maximum_lateral_offset)
+	# Keep the trailing palm inside a narrow portrait frame under beams.
+	# Ease the lateral limit in during the drop and out as the runner rises.
+	var sliding := _runner != null and _runner.state == Player.State.SLIDING
+	_slide_framing = lerpf(_slide_framing, 1.0 if sliding else 0.0, _weight(horizontal_response, delta))
+	var limit := lerpf(maximum_lateral_offset, minf(.23, maximum_lateral_offset), _slide_framing)
+	_anchor.x = clampf(_anchor.x, point.x - limit, point.x + limit)
 	_update_ground(point)
+	_update_warning_blend(delta)
+	var height := camera_height + catcher_config.camera_warning_height_offset * _warning_blend
+	var distance := camera_distance + catcher_config.camera_warning_distance_offset * _warning_blend
 	var jump := clampf((point.y - _ground_height) * jump_tracking, 0.0, maximum_jump_rise)
-	_anchor.y = lerpf(_anchor.y, _ground_height + camera_height + jump,
+	_anchor.y = lerpf(_anchor.y, _ground_height + height + jump,
 		_weight(vertical_response, delta))
 	var speed := maxf(0.0, -_body.velocity.z) if _body else 0.0
 	var momentum := clampf(inverse_lerp(cruising_speed, maxf(cruising_speed + .1, maximum_fov_speed), speed), 0.0, 1.0)
-	fov = lerpf(fov, base_fov + momentum * speed_fov_increase, _weight(fov_response, delta))
+	var warning_fov := catcher_config.camera_warning_fov_offset * _warning_blend
+	fov = lerpf(fov, base_fov + momentum * speed_fov_increase + warning_fov, _weight(fov_response, delta))
 	rotation_degrees = Vector3(-downward_tilt, 0, 0)
-	var goal := _anchor + Vector3.BACK * camera_distance
+	var goal := _anchor + Vector3.BACK * distance
 	_hit_phase = minf(1.0, _hit_phase + delta / impact_seconds)
 	goal.y -= _hit_strength * smoothstep(0, .25, _hit_phase) * (1.0 - smoothstep(.25, 1, _hit_phase))
 	_dip_phase = minf(1.0, _dip_phase + delta / landing_duration)
 	goal.y -= _dip_strength * smoothstep(0, .32, _dip_phase) * (1.0 - smoothstep(.32, 1, _dip_phase))
-	goal.y = _frame_height(goal.y, camera_distance, point)
+	goal.y = _frame_height(goal.y, distance, point)
 	var pivot := Vector3(_anchor.x, point.y + .22, point.z)
 	var fraction := _clear_fraction(pivot, goal)
 	var low_goal := goal
-	low_goal.y = _frame_height(_ground_height + low_clearance_height, camera_distance, point)
+	low_goal.y = _frame_height(_ground_height + low_clearance_height, distance, point)
 	var lower_for_clearance := false
 	if fraction < .98:
 		lower_for_clearance = _clear_fraction(pivot, low_goal) > fraction + .05
@@ -158,14 +176,24 @@ func _physics_process(delta: float) -> void:
 	# that path has more clearance, not simply because the player is sliding.
 	var desired_drop := maxf(0.0, goal.y - low_goal.y) if lower_for_clearance else 0.0
 	var response := obstruction_response if desired_drop > _clearance_drop else clearance_response
-	_clearance_drop = lerpf(_clearance_drop, desired_drop, _weight(response, delta))
-	goal.y = _frame_height(goal.y - _clearance_drop, camera_distance, point)
+	# A higher chase angle needs more travel. Limit the first step under a beam
+	# while retaining the sphere sweep below for immediate obstacle clearance.
+	var eased_drop := lerpf(_clearance_drop, desired_drop, _weight(response, delta))
+	_clearance_drop = minf(eased_drop, _clearance_drop + clearance_drop_speed * delta)
+	goal.y = _frame_height(goal.y - _clearance_drop, distance, point)
 	if _clearance_drop > .001:
 		fraction = _clear_fraction(pivot, goal)
 	# Obstruction moves inward immediately for safety; release is damped.
 	_arm_fraction = fraction if fraction < _arm_fraction else lerpf(_arm_fraction, fraction, _weight(clearance_response, delta))
 	var resolved := pivot.lerp(goal, _arm_fraction)
 	global_position = resolved
+
+
+func _update_warning_blend(delta: float) -> void:
+	var catcher := get_parent().get_node_or_null("Catcher") as Catcher
+	var warning := catcher != null and catcher.state != Catcher.RunState.SAFE
+	var duration := maxf(.05, catcher_config.camera_transition_duration)
+	_warning_blend = move_toward(_warning_blend, 1.0 if warning else 0.0, delta / duration)
 
 
 func _weight(response: float, delta: float) -> float:

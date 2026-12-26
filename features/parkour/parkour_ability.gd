@@ -1,6 +1,7 @@
 class_name ParkourAbility
 extends Resource
 
+const Dash = preload("dash_effect.gd")
 const Effect = preload("ability_effect.gd")
 
 @export var id: StringName
@@ -9,7 +10,9 @@ const Effect = preload("ability_effect.gd")
 @export var animation_key: StringName
 @export_range(0, 100) var energy_cost: int
 @export_range(0, 60) var cooldown: float
-@export_range(0.05, 30) var duration: float
+@export_range(0.05, 30) var duration: float:
+	get:
+		return effect.total_seconds() if effect is Dash else duration
 @export var unlock_cost: int = 0
 @export var score_modifier: float = 1.0
 @export var style_points: int = 50

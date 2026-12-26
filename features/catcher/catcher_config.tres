@@ -1,0 +1,17 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/catcher/catcher_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+recovery_distance = 100.0
+dash_recovery_enabled = true
+distance_recovery_enabled = true
+warning_distance = 1.1
+camera_warning_height_offset = 0.55
+camera_warning_distance_offset = 1.6
+camera_warning_fov_offset = 4.0
+camera_transition_duration = 0.45
+collision_event_cooldown = 0.32
+reveal_seconds = 0.38
+retreat_seconds = 0.42

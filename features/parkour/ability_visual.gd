@@ -11,10 +11,14 @@ func _ready() -> void:
 	controller.activated.connect(_begin)
 	controller.ended.connect(_finish)
 	_visual = controller.player.get_node("Visual")
+	controller.dash_phase.connect(_visual.set_dash_phase)
 	hide()
 
 
 func _begin(ability: Ability) -> void:
+	if ability.effect is Ability.Dash:
+		hide()
+		return
 	if ability.animation_key == &"front_flip":
 		_visual.start_stunt(&"FrontFlip", ability.duration)
 		# Keep the somersault silhouette clear on the portrait gameplay camera.
@@ -36,6 +40,8 @@ func _process(_delta: float) -> void:
 
 
 func _finish(_ability: Ability, _cancelled: bool) -> void:
+	if _ability.effect is Ability.Dash:
+		_visual.set_dash_phase(&"", 0.0)
 	if _ability.animation_key == &"front_flip":
 		_visual.end_stunt()
 	_visual.rotation.y = 0

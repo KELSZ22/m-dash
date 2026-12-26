@@ -99,7 +99,7 @@ func _run() -> void:
 	await _restart()
 	await _frames(53)
 	_key(KEY_F)
-	await _frames(36)
+	await _frames(roundi(controller.slot_two.duration * Engine.physics_ticks_per_second) + 1)
 	_check(player.position.z < -16 and player.state == Player.State.RUNNING and
 			player.forward_scale == 1, "Dash crossed wall")
 	_check(is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Dash preserves lead")
@@ -108,8 +108,9 @@ func _run() -> void:
 	_check(player.stumble_scale < 1.0 and player.state == Player.State.RUNNING, "Impact slows runner")
 	# Isolate clean recovery from subsequent hazards.
 	player.collision_mask = 1
-	await _frames(285)
-	_check(is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Clean running restores lead")
+	await _frames(720)
+	_check(current_scene.get_node("Catcher").state == current_scene.get_node("Catcher").RunState.SAFE
+			and is_equal_approx(current_scene.get_node("Catcher").gap, 1.1), "Clean running restores lead")
 	await _restart()
 	_check(controller.equip(0, BOOST) and controller.equip(1, TIME) and
 			controller.equip(2, SURGE), "Alternate slots")

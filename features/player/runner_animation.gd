@@ -6,9 +6,11 @@ signal capture_finished
 const Impact = preload("impact/impact_controller.gd")
 const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
+const DASH_LIBRARY = preload("res://assets/animations/dash.res")
+const SLIDE_LIBRARY = preload("res://assets/animations/slide.res")
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
 const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
-	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideLoop", &"SlideExit", &"FrontFlip",
+	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideSustain", &"SlideExit", &"FrontFlip",
 	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitAirborne", &"HitSlide",
 	&"Stumble", &"Caught"]
 
@@ -39,6 +41,7 @@ const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"J
 @export var spine_bone: StringName = &"Spine"
 @export var head_bone: StringName = &"Head"
 
+var _dash_clip: StringName
 var _impact: StringName = &""
 var _spine: int
 var _head: int
@@ -71,14 +74,24 @@ func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority + 1
 	runner.landed.connect(_on_landed)
 	animator.stop()
+	motion_library = motion_library.duplicate(false)
+	# Override the legacy clips locally. Keep the imported rig and shared library intact.
+	for name in [&"SlideEnter", &"SlideLoop", &"SlideExit", &"HitSlide"]:
+		if motion_library.has_animation(name):
+			motion_library.remove_animation(name)
+	for name in SLIDE_LIBRARY.get_animation_list():
+		motion_library.add_animation(name, SLIDE_LIBRARY.get_animation(name))
+	for name in DASH_LIBRARY.get_animation_list():
+		motion_library.add_animation(name, DASH_LIBRARY.get_animation(name))
 	animator.add_animation_library(&"athletic", motion_library)
 	_skeleton = body.get_node(body.skeleton) as Skeleton3D
 	_spine = _skeleton.find_bone(spine_bone)
 	_head = _skeleton.find_bone(head_bone)
 	_bind_feet()
+	var states := STATES + DASH_LIBRARY.get_animation_list()
 	var machine := AnimationNodeStateMachine.new()
-	for i in STATES.size():
-		var name := STATES[i]
+	for i in states.size():
+		var name := states[i]
 		var clip := AnimationNodeAnimation.new()
 		clip.animation = StringName("athletic/" + name)
 		var branch := AnimationNodeBlendTree.new()
@@ -87,14 +100,18 @@ func _ready() -> void:
 		branch.connect_node(&"Rate", 0, &"Clip")
 		branch.connect_node(&"output", 0, &"Rate")
 		machine.add_node(name, branch, Vector2((i % 3) * 220, (i / 3) * 120))
-	for from in STATES:
-		for to in STATES:
+	for from in states:
+		for to in states:
 			if from == to:
 				continue
 			var transition := AnimationNodeStateMachineTransition.new()
 			transition.xfade_time = blend_seconds
 			if to.begins_with("Hit") or to == &"Stumble" or to in LANDINGS or to in [&"Recovery", &"JumpStart", &"JumpRise", &"JumpApex",
-					&"Fall", &"SlideEnter", &"SlideLoop", &"SlideExit"] or from == &"Recovery":
+					&"Fall", &"SlideEnter", &"SlideSustain", &"SlideExit"] or from == &"Recovery":
+				transition.xfade_time = action_blend_seconds
+			if to == &"SlideEnter":
+				transition.xfade_time = minf(blend_seconds, runner.movement.slide_entry_seconds * .4)
+			if to.begins_with("Dash") or from.begins_with("Dash") or from == &"SlideExit":
 				transition.xfade_time = action_blend_seconds
 			var curve := Curve.new()
 			curve.add_point(Vector2.ZERO, 0.0, 0.0)
@@ -144,8 +161,12 @@ func _physics_process(delta: float) -> void:
 		elif next in [&"Idle", &"Run", &"Sprint", &"JumpStart", &"SlideEnter"]:
 			_reaction_recovery = false
 		if next.begins_with("Hit") or next == &"Stumble" or next in LANDINGS or (
-				next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion == &"Recovery"):
+				next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion in [&"Recovery", &"SlideExit"]):
 			_contact_remaining = blend_seconds + .04
+		# The five dash clips share grounded boundary keys. Only correct
+		# crossfades to other motion sets, preserving the authored toe roll.
+		if motion.begins_with("Dash") != next.begins_with("Dash"):
+			_contact_remaining = maxf(_contact_remaining, action_blend_seconds)
 		motion = next
 		_elapsed = 0.0
 		playback.travel(motion)
@@ -200,6 +221,16 @@ func _apply_posture(delta: float) -> void:
 		Vector3.RIGHT, deg_to_rad(_pitch_offset))
 	_set_bone_rotation(_spine, rotation * _bone_pose(_spine).basis.get_rotation_quaternion())
 	_set_bone_rotation(_head, gaze)
+
+
+func set_dash_phase(clip: StringName, seconds: float) -> void:
+	_dash_clip = clip
+	if clip == &"":
+		return
+	# Repeat the moving hold at authored cadence for long boosts.
+	var length := motion_library.get_animation(clip).length
+	var cycles := maxi(1, roundi(seconds / length)) if clip == &"DashSustain" else 1
+	tree.set("parameters/%s/Rate/scale" % clip, length * cycles / seconds)
 
 
 func start_stunt(clip: StringName, seconds: float) -> void:
@@ -289,6 +320,9 @@ func _on_landed(speed: float) -> void:
 
 
 func _desired_motion() -> StringName:
+	if _dash_clip != &"" and not runner.reacting:
+		_impact = &""
+		return _dash_clip
 	if _impact != &"":
 		var result := _impact
 		_impact = &""
@@ -311,7 +345,7 @@ func _desired_motion() -> StringName:
 			return &"SlideEnter"
 		if motion == &"SlideEnter" and _elapsed < runner.movement.slide_entry_seconds:
 			return &"SlideEnter"
-		return &"SlideLoop"
+		return &"SlideSustain"
 	if motion in [&"HitHeavy", &"HitSideRight", &"HitSideLeft"]:
 		return &"Stumble"
 	if motion == &"Stumble":
@@ -321,7 +355,10 @@ func _desired_motion() -> StringName:
 	if _previous_state == Player.State.SLIDING:
 		return &"SlideExit"
 	if motion == &"SlideExit":
-		return motion if _elapsed < runner.movement.slide_recovery_seconds else &"Recovery"
+		if _elapsed < runner.movement.slide_recovery_seconds:
+			return motion
+		if _reaction_recovery:
+			return &"Recovery"
 	if motion in LANDINGS:
 		return motion if _elapsed < landing_seconds else &"Recovery"
 	if motion == &"Recovery" and _elapsed < recovery_seconds:

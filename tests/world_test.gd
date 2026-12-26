@@ -6,6 +6,7 @@ const Profile = preload("res://world/chunks/default_course.tres")
 const Planner = preload("res://world/chunks/route_planner.gd")
 const Movement = preload("res://features/player/movement_config.gd")
 const Player = preload("res://features/player/runner.gd")
+const WALL = preload("res://world/obstacles/wall.tscn")
 const ROWS := 1200
 
 
@@ -66,28 +67,52 @@ func _run() -> void:
 	for tick in 100:
 		await physics_frame
 	var catcher := game.get_node("Catcher") as Node3D
-	var lead: float = catcher.get("gap")
-	if game.runner.state == Player.State.STOPPED or game.coins != 0 or absf(lead - .4) > .01:
-		return _fail("Opening wall should cost ground without ending Raid")
+	if game.runner.state == Player.State.STOPPED or game.coins != 0 or catcher.get("caught"):
+		return _fail("Opening wall should warn without ending Raid")
 	if game.runner.position.z > -13 or not is_equal_approx(game.runner.stumble_scale, 1.0):
 		return _fail("Runner did not resume after impact")
 	paused = true
 	var frozen := catcher.position
+	var frozen_progress: float = catcher.get("recovery_progress")
 	for tick in 6:
 		await physics_frame
-	if catcher.position != frozen:
+	if catcher.position != frozen or catcher.get("recovery_progress") != frozen_progress:
 		return _fail("Catcher moved while paused")
 	paused = false
-	for tick in 200:
+	for chunk in game.course.chunks:
+		chunk.clear_row()
+	if catcher.get("state") != catcher.RunState.WARNING:
+		var warn := WALL.instantiate() as StaticBody3D
+		game.add_child(warn)
+		warn.position = game.runner.position + Vector3.FORWARD * 3.0
+		for tick in 40:
+			await physics_frame
+			if catcher.get("state") == catcher.RunState.WARNING:
+				break
+	for tick in 40:
 		await physics_frame
-	if game.runner.state != Player.State.STOPPED or catcher.get("gap") > 0 or not game.get_node("Overlay/Restart").visible:
-		return _fail("Catcher did not close the gap on the second hit")
+		if not game.runner.reacting and is_equal_approx(game.runner.stumble_scale, 1.0):
+			break
+	var second := WALL.instantiate() as StaticBody3D
+	game.add_child(second)
+	second.position = game.runner.position + Vector3.FORWARD * 3.2
+	for tick in 80:
+		await physics_frame
+		if catcher.get("caught"):
+			break
+	for tick in 50:
+		await physics_frame
+		if game.get_node("Overlay/Restart").visible:
+			break
+	if game.runner.state != Player.State.STOPPED or not catcher.get("caught") or not game.get_node("Overlay/Restart").visible:
+		return _fail("Second collision before recovery should capture")
 	game.get_node("Overlay/Restart").pressed.emit()
 	await scene_changed
 	# Side camera is added after scene initialization.
 	await physics_frame
 	game = current_scene as Raid
-	if not is_equal_approx(game.get_node("Catcher").gap, 1.1):
+	if game.get_node("Catcher").state != game.get_node("Catcher").RunState.SAFE \
+			or not is_equal_approx(game.get_node("Catcher").gap, 1.1):
 		return _fail("Catcher did not reset")
 	var stream := game.course
 	var ids := stream.chunks.duplicate()
