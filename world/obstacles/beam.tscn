@@ -1,5 +1,7 @@
 [gd_scene format=3]
 
+[ext_resource type="Resource" path="res://features/player/recovery/definitions/low_overhead.tres" id="recovery"]
+
 [sub_resource type="StandardMaterial3D" id="Mat_Beam"]
 albedo_color = Color(0.64, 0.35, 1, 1)
 
@@ -12,6 +14,7 @@ size = Vector3(7.6, 2.2, 1)
 
 [node name="Beam" type="StaticBody3D" groups=["hazard"]]
 collision_layer = 2
+metadata/recovery = ExtResource("recovery")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 2.15, 0)

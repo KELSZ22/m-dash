@@ -1,0 +1,29 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/player/recovery/obstacle_recovery.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+severity = 0.7
+speed_multiplier = 0.55
+hit_seconds = 0.12
+recovery_seconds = 0.22
+category = 0
+intended_action = &"slide"
+path = 1
+animation = &"CrouchRecovery"
+blocked_animation = &"HitHeavy"
+impact_animation = &"HitHeavy"
+impact_seconds = 0.12
+recoil_distance = 0.36
+recoil_seconds = 0.1
+delay_seconds = 0.08
+accelerate_seconds = 0.22
+blend_seconds = 0.06
+entry_seconds = 0.133
+exit_seconds = 0.2
+rebound_speed = 0.8
+body_height = 1.0
+timeout_seconds = 1.8
+cross_mark = 0.133
+exit_mark = 0.4

@@ -26,6 +26,11 @@ func _run() -> void:
 	var controller := game.get_node("Parkour") as Controller
 	var camera := game.get_node("FollowCamera") as Camera3D
 	var runner := game.runner
+	var ground := Line2D.new()
+	ground.width = 1.5
+	ground.default_color = Color("c4e1ea")
+	root.add_child(ground)
+	ground.hide()
 	DirAccess.make_dir_recursive_absolute(OUTPUT)
 	for tick in 80:
 		await physics_frame
@@ -51,7 +56,11 @@ func _run() -> void:
 		for view in views:
 			var direction: Vector3 = views[view]
 			camera.look_at_from_position(center + direction * 4.0, center)
+			var y := camera.unproject_position(runner.global_position).y
+			ground.points = PackedVector2Array([Vector2(0, y), Vector2(root.get_visible_rect().size.x, y)])
+			ground.show()
 			await _capture(view, frame)
+		ground.hide()
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 		camera.transform = saved
 		for path in ["Course", "Overlay", "Catcher"]:

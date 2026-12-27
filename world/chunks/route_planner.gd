@@ -32,6 +32,21 @@ static func reachable(from: int, to: int, movement: Movement, gap: float = Profi
 	return absi(to) <= 1 and absf(to - from) * Profile.SPACING <= movement.lane_speed * available
 
 
+## A wall can only be escaped sideways. If both blocked lanes are adjacent and the
+## outer one is a wall, swap it for something the runner can climb or duck.
+## No random draw is consumed, so existing seeds keep their routes.
+func _open_wall_escapes(row: Row) -> void:
+	if row.hazards[1] == -1:
+		return
+	for outer in [0, 2]:
+		if row.hazards[outer] == 0:
+			row.hazards[outer] = 1 + _index % 2
+
+
+static func wall_has_escape(row: Row, index: int) -> bool:
+	return (index > 0 and row.hazards[index - 1] == -1) or (index < 2 and row.hazards[index + 1] == -1)
+
+
 func next() -> Row:
 	var row := Row.new()
 	var difficulty := minf(1.0, float(_index) / _profile.ramp_rows)
@@ -45,6 +60,7 @@ func next() -> Row:
 	row.hazards[first + 1] = 0 if _index == 0 else _random.randi_range(0, 2)
 	if _random.randf() < difficulty * _profile.final_double_chance:
 		row.hazards[1 - first - row.lane] = _random.randi_range(0, 2)
+	_open_wall_escapes(row)
 	row.roof = _random.randi_range(0, _profile.rooftops.size() - 1)
 	_previous = row.lane
 	_index += 1

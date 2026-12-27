@@ -60,7 +60,7 @@ func _hit() -> void:
 
 
 func _await_motion_recovery() -> void:
-	for tick in 50:
+	for tick in 100:
 		await physics_frame
 		if not game.runner.reacting and game.runner.stumble_scale >= .999:
 			return

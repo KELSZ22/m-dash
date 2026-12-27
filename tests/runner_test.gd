@@ -21,6 +21,14 @@ func _frames(count: int) -> void:
 		await physics_frame
 
 
+func _await_running() -> void:
+	for tick in 120:
+		if runner.state == Player.State.RUNNING and not runner.reacting:
+			return
+		await physics_frame
+	_check(false, "Timed out waiting to resume running")
+
+
 func _advance(distance: float) -> void:
 	for tick in 600:
 		if -runner.position.z >= distance or runner.state == Player.State.STOPPED:
@@ -72,6 +80,7 @@ func _run() -> void:
 	await _frames(10)
 	_check(runner.position.z < -1 and runner.is_on_floor(), "Auto run")
 	await _advance(23)
+	await _await_running()
 	_check(runner.state == Player.State.RUNNING and not main.get_node("Overlay/Restart").visible, "Wall is recoverable")
 	var after_wall := runner.position
 	await _frames(6)
@@ -84,6 +93,7 @@ func _run() -> void:
 	await _frames(20)
 	_check(is_equal_approx(runner.position.x, -2.5), "Left boundary")
 	await _advance(41)
+	await _await_running()
 	_check(runner.state == Player.State.RUNNING and -runner.position.z >= 41, "Hurdle collision")
 	await _restart()
 	for attempt in 2:
@@ -106,6 +116,7 @@ func _run() -> void:
 		_check(runner.state == Player.State.RUNNING and runner.is_on_floor(), "Landing")
 		if attempt == 0:
 			await _advance(60)
+			await _await_running()
 			_check(runner.state == Player.State.RUNNING and -runner.position.z >= 60, "Beam collision")
 			await _restart()
 	_swipe(Vector2.DOWN * 120)

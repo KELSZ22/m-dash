@@ -127,7 +127,9 @@ func _physics_process(delta: float) -> void:
 func _update_recovery(_delta: float) -> void:
 	if state != RunState.WARNING or not config.distance_recovery_enabled:
 		return
-	if runner.reacting or runner.stumble_scale < .999:
+	var recovery := runner.get_node_or_null("Recovery")
+	# Count only after the automatic recovery animation has finished.
+	if runner.reacting or (recovery and recovery.active):
 		_recovering_motion = true
 		return
 	if _recovering_motion:
@@ -219,13 +221,17 @@ func _follow_trail() -> void:
 		if next.z > sample.z:
 			sample = sample.lerp(next, clampf((trail_distance - sample.z) / (next.z - sample.z), 0, 1))
 	var clip := _clips[_read]
-	if clip.begins_with("Dash") or clip.begins_with("Hit") or clip == &"Stumble":
+	if clip.begins_with("Dash") or clip.begins_with("Hit") or clip.begins_with("LaneRedirect") or clip == &"Stumble":
 		clip = &"Run"
 	if clip in [&"Run", &"FrontFlip"]:
 		clip = &"Sprint" if clip == &"Run" else &"JumpApex"
 	if clip != _motion and presence != Presence.CAPTURE:
 		_motion = clip
 		animator.play("chase/" + clip, .04)
+		# The trail is indexed by distance, so the stationary brace has already
+		# happened. Join the climb or crouch at its crossing pose.
+		if clip in [&"ClimbOverRecovery", &"CrouchRecovery"]:
+			animator.seek(.15, true)
 	# Stay off the runner's shoulder so both silhouettes remain readable.
 	var offset := lerpf(.36, .65, gap / maxf(.01, config.warning_distance))
 	sample = sample.lerp(point, 1.0 - smoothstep(0, .35, gap))

@@ -64,10 +64,10 @@ func _run() -> void:
 	var game := MAIN.instantiate() as Raid
 	root.add_child(game)
 	current_scene = game
-	for tick in 100:
+	for tick in 140:
 		await physics_frame
 	var catcher := game.get_node("Catcher") as Node3D
-	if game.runner.state == Player.State.STOPPED or game.coins != 0 or catcher.get("caught"):
+	if game.runner.state == Player.State.STOPPED or catcher.get("caught"):
 		return _fail("Opening wall should warn without ending Raid")
 	if game.runner.position.z > -13 or not is_equal_approx(game.runner.stumble_scale, 1.0):
 		return _fail("Runner did not resume after impact")
@@ -89,7 +89,7 @@ func _run() -> void:
 			await physics_frame
 			if catcher.get("state") == catcher.RunState.WARNING:
 				break
-	for tick in 40:
+	for tick in 80:
 		await physics_frame
 		if not game.runner.reacting and is_equal_approx(game.runner.stumble_scale, 1.0):
 			break

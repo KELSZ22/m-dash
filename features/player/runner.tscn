@@ -7,6 +7,7 @@
 
 [ext_resource type="Script" path="res://features/player/impact/impact_controller.gd" id="5"]
 [ext_resource type="Script" path="res://features/player/impact/impact_profile.gd" id="6"]
+[ext_resource type="Script" path="res://features/player/recovery/obstacle_recovery_controller.gd" id="7"]
 
 [sub_resource type="Resource" id="light"]
 script = ExtResource("6")
@@ -49,6 +50,10 @@ size = Vector3(0.7, 1.8, 0.6)
 [sub_resource type="BoxShape3D" id="Sliding"]
 size = Vector3(0.7, 1.02, 1.75)
 
+[sub_resource type="BoxShape3D" id="Recovering"]
+resource_local_to_scene = true
+size = Vector3(0.7, 1, 0.6)
+
 [node name="Runner" type="CharacterBody3D"]
 collision_layer = 4
 collision_mask = 3
@@ -63,6 +68,14 @@ shape = SubResource("Standing")
 position = Vector3(0, 0.51, 0)
 shape = SubResource("Sliding")
 disabled = true
+
+[node name="Recovering" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.5, 0)
+shape = SubResource("Recovering")
+disabled = true
+
+[node name="Recovery" type="Node" parent="."]
+script = ExtResource("7")
 
 [node name="Impact" type="Node" parent="."]
 script = ExtResource("5")

@@ -8,11 +8,16 @@ const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
 const DASH_LIBRARY = preload("res://assets/animations/dash.res")
 const SLIDE_LIBRARY = preload("res://assets/animations/slide.res")
+const RECOVERY_LIBRARY = preload("res://assets/animations/recovery.res")
+const RECOVERIES: Array[StringName] = [&"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
+const IMPACTS: Array[StringName] = [&"ObstacleImpact", &"ImpactRecoil", &"ImpactDelay"]
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
 const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
 	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideSustain", &"SlideExit", &"FrontFlip",
 	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitAirborne", &"HitSlide",
-	&"Stumble", &"Caught"]
+	&"Stumble", &"Caught", &"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
+const PHASES: Array[StringName] = [&"Run", &"ObstacleImpact", &"ImpactRecoil", &"ImpactDelay",
+	&"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectRecovery", &"Accelerate", &"Caught"]
 
 # Replace bindings and the library together when changing character rigs.
 @export var player_path: NodePath = ^"Model/AnimationPlayer"
@@ -25,6 +30,8 @@ const STATES: Array[StringName] = [&"Idle", &"Run", &"Sprint", &"JumpStart", &"J
 @export_range(.01, .3) var landing_seconds: float = .105
 @export_range(.04, .2) var recovery_seconds: float = .08
 @export_range(.005, .08) var action_blend_seconds: float = .032
+## Crossfade into an obstacle recovery from any point in the stride.
+@export_range(.02, .15) var recovery_blend_seconds: float = .06
 @export_range(0.0, 10.0) var light_impact_speed: float = 6.0
 @export_range(10.0, 30.0) var heavy_impact_speed: float = 12.0
 @export_range(.5, 3.0) var apex_speed: float = 1.55
@@ -58,6 +65,8 @@ var _reaction_recovery := false
 var tree: AnimationTree
 var playback: AnimationNodeStateMachinePlayback
 var motion: StringName = &"Run"
+## Gameplay-facing recovery state. Clip playback still uses `motion`.
+var phase: StringName = &"Run"
 var playback_rate: float = 1.0
 var _elapsed: float = 0.0
 var _previous_state: Player.State = Player.State.RUNNING
@@ -83,6 +92,8 @@ func _ready() -> void:
 		motion_library.add_animation(name, SLIDE_LIBRARY.get_animation(name))
 	for name in DASH_LIBRARY.get_animation_list():
 		motion_library.add_animation(name, DASH_LIBRARY.get_animation(name))
+	for name in RECOVERY_LIBRARY.get_animation_list():
+		motion_library.add_animation(name, RECOVERY_LIBRARY.get_animation(name))
 	animator.add_animation_library(&"athletic", motion_library)
 	_skeleton = body.get_node(body.skeleton) as Skeleton3D
 	_spine = _skeleton.find_bone(spine_bone)
@@ -97,7 +108,9 @@ func _ready() -> void:
 		var branch := AnimationNodeBlendTree.new()
 		branch.add_node(&"Clip", clip)
 		branch.add_node(&"Rate", AnimationNodeTimeScale.new())
-		branch.connect_node(&"Rate", 0, &"Clip")
+		branch.add_node(&"Phase", AnimationNodeTimeSeek.new())
+		branch.connect_node(&"Phase", 0, &"Clip")
+		branch.connect_node(&"Rate", 0, &"Phase")
 		branch.connect_node(&"output", 0, &"Rate")
 		machine.add_node(name, branch, Vector2((i % 3) * 220, (i / 3) * 120))
 	for from in states:
@@ -113,6 +126,10 @@ func _ready() -> void:
 				transition.xfade_time = minf(blend_seconds, runner.movement.slide_entry_seconds * .4)
 			if to.begins_with("Dash") or from.begins_with("Dash") or from == &"SlideExit":
 				transition.xfade_time = action_blend_seconds
+			if to == &"DashStart" and from in [&"Run", &"Sprint"]:
+				transition.xfade_time = blend_seconds
+			if to in RECOVERIES or from in RECOVERIES or to.begins_with("Hit") or from.begins_with("Hit"):
+				transition.xfade_time = recovery_blend_seconds
 			var curve := Curve.new()
 			curve.add_point(Vector2.ZERO, 0.0, 0.0)
 			curve.add_point(Vector2.ONE, 0.0, 0.0)
@@ -135,6 +152,7 @@ func _ready() -> void:
 func begin_capture() -> void:
 	_capturing = true
 	motion = &"Caught"
+	phase = &"Caught"
 	playback.travel(motion)
 	_elapsed = 0.0
 
@@ -155,6 +173,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_elapsed += delta
 	var next := _desired_motion()
+	phase = _desired_phase()
 	if next != motion:
 		if next.begins_with("Hit"):
 			_reaction_recovery = true
@@ -167,6 +186,16 @@ func _physics_process(delta: float) -> void:
 		# crossfades to other motion sets, preserving the authored toe roll.
 		if motion.begins_with("Dash") != next.begins_with("Dash"):
 			_contact_remaining = maxf(_contact_remaining, action_blend_seconds)
+		if next == &"DashStart" and motion in [&"Run", &"Sprint"]:
+			_contact_remaining = maxf(_contact_remaining, blend_seconds)
+		var blend := reaction.recovery.blend_seconds() if reaction.recovery.active else recovery_blend_seconds
+		if next in RECOVERIES or motion in RECOVERIES or next.begins_with("Hit") or motion.begins_with("Hit"):
+			_contact_remaining = maxf(_contact_remaining, blend + .02)
+		if next in RECOVERIES and reaction.recovery.clip_start >= 0.0:
+			_seek(next, reaction.recovery.clip_start)
+		elif motion in [&"DashRecovery", &"LaneRedirectRight"] and next in [&"Run", &"Sprint"]:
+			# Both actions land left foot first, half a cycle after the right strike.
+			_seek(next, motion_library.get_animation(next).length * .5)
 		motion = next
 		_elapsed = 0.0
 		playback.travel(motion)
@@ -182,10 +211,14 @@ func _physics_process(delta: float) -> void:
 		motion_library.get_animation(&"SlideExit").length / runner.movement.slide_recovery_seconds)
 	if motion.begins_with("Hit"):
 		var rate := motion_library.get_animation(motion).length / reaction.profile.hit_seconds
+		if reaction.recovery.active:
+			rate = reaction.recovery.clip_rate
 		# Keep the brace through ascent on early impacts, then open on descent.
-		if motion == &"HitAirborne" and runner.velocity.y > 0.0 and _elapsed >= reaction.profile.hit_seconds * .42:
+		elif motion == &"HitAirborne" and runner.velocity.y > 0.0 and _elapsed >= reaction.profile.hit_seconds * .42:
 			rate = 0.0
 		tree.set("parameters/%s/Rate/scale" % motion, rate)
+	if motion in RECOVERIES and runner.reacting:
+		tree.set("parameters/%s/Rate/scale" % motion, reaction.recovery.clip_rate)
 	if motion in LANDINGS:
 		tree.set("parameters/%s/Rate/scale" % motion, motion_library.get_animation(motion).length / landing_seconds)
 	tree.set("parameters/Recovery/Rate/scale", motion_library.get_animation(&"Recovery").length / recovery_seconds)
@@ -221,6 +254,10 @@ func _apply_posture(delta: float) -> void:
 		Vector3.RIGHT, deg_to_rad(_pitch_offset))
 	_set_bone_rotation(_spine, rotation * _bone_pose(_spine).basis.get_rotation_quaternion())
 	_set_bone_rotation(_head, gaze)
+
+
+func _seek(clip: StringName, seconds: float) -> void:
+	tree.set("parameters/%s/Phase/seek_request" % clip, seconds)
 
 
 func set_dash_phase(clip: StringName, seconds: float) -> void:
@@ -319,6 +356,14 @@ func _on_landed(speed: float) -> void:
 		_impact = &"LandHeavy"
 
 
+## Highest priority first. Capture is handled before this is called.
+## 1 Dash, unless a collision has already cancelled it
+## 2 Landing contact, held briefly even during a redirect
+## 3 The single active collision or obstacle recovery clip
+## 4 Airborne: front flip, then jump phases
+## 5 Slide
+## 6 Stumble, slide exit, landing and Recovery tails, in that order
+## 7 Idle, Run, Sprint
 func _desired_motion() -> StringName:
 	if _dash_clip != &"" and not runner.reacting:
 		_impact = &""
@@ -328,7 +373,11 @@ func _desired_motion() -> StringName:
 		_impact = &""
 		return result
 	if runner.reacting:
+		if motion in LANDINGS and _elapsed < landing_seconds:
+			return motion
 		return reaction.clip
+	if motion in RECOVERIES:
+		return &"Recovery"
 	if runner.state == Player.State.AIRBORNE:
 		if _stunt_remaining > 0.0:
 			return _stunt_clip
@@ -368,3 +417,15 @@ func _desired_motion() -> StringName:
 	# Hysteresis avoids toggling near the sprint threshold. Ignore lane velocity.
 	var threshold := sprint_threshold - .5 if motion == &"Sprint" else sprint_threshold
 	return &"Sprint" if -runner.velocity.z >= threshold else &"Run"
+
+
+func _desired_phase() -> StringName:
+	if _capturing or motion == &"Caught":
+		return &"Caught"
+	if reaction.recovery.active:
+		return reaction.recovery.presentation
+	if runner.reacting or runner.stumble_scale < .999 or motion == &"Recovery":
+		return &"Accelerate"
+	if motion in [&"Run", &"Sprint", &"Idle"]:
+		return &"Run"
+	return phase if phase != &"" else &"Run"

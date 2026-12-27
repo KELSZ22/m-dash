@@ -44,7 +44,30 @@ func _reset() -> void:
 		game.runner.forward_scale == 1 and visual.motion == &"Run", "Fresh run")
 
 
+func _check_footwork() -> void:
+	var peak := 0.0
+	for offset in range(0, 30, 5):
+		await _reset()
+		game.runner.collision_mask = 1
+		await _ticks(offset)
+		var feet := [visual._skeleton.find_bone("Foot.L"), visual._skeleton.find_bone("Foot.R")]
+		var previous := [visual._bone_pose(feet[0]).origin, visual._bone_pose(feet[1]).origin]
+		_check(controller.activate(1), "Dash from stride offset %d" % offset)
+		for tick in 52:
+			await physics_frame
+			for i in feet.size():
+				var ankle := visual._bone_pose(feet[i]).origin
+				var last: Vector3 = previous[i]
+				peak = maxf(peak, ankle.distance_to(last))
+				if tick >= 37 and maxf(ankle.y, last.y) < .15:
+					_check(ankle.z <= last.z + .01, "Planted foot reversed during recovery")
+				previous[i] = ankle
+	print("Peak ankle travel per 60 Hz tick in metres ", peak)
+	_check(peak < .35, "Abrupt dash foot swap")
+
+
 func _run() -> void:
+	await _check_footwork()
 	await _reset()
 	var camera := game.get_node("FollowCamera") as Camera
 	var runner := game.runner
@@ -107,7 +130,8 @@ func _run() -> void:
 		await physics_frame
 		if game.runner.reacting:
 			break
-	_check(visual.motion == &"HitHeavy" and not controller.active and game.runner.stumble_scale < 1
+	_check(visual.motion == visual.reaction.clip and visual.motion in [&"LaneRedirectLeft", &"LaneRedirectRight", &"HitHeavy"]
+		and not controller.active and game.runner.stumble_scale < 1
 		and game.runner.state == Controller.Player.State.RUNNING, "Normal wall interrupts without ending run")
 	await _reset()
 	_check(controller.activate(1), "Ready before capture")

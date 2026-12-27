@@ -51,6 +51,7 @@ var _hit_strength := 0.0
 
 var _slide_framing := 0.0
 var _warning_blend := 0.0
+var _recovery_body: PhysicsBody3D
 var _anchor: Vector3
 var _last_target: Vector3
 var _dip_phase: float = 1.0
@@ -100,6 +101,7 @@ func _ready() -> void:
 	if _body:
 		_query.exclude = [_body.get_rid()]
 		_ground_query.exclude = [_body.get_rid()]
+	_sync_recovery_exclude()
 
 
 func _on_penalty(_clip: StringName, severity: float) -> void:
@@ -117,6 +119,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if _runner and _runner.state == Player.State.STOPPED:
 		return
+	_sync_recovery_exclude()
 	var point := target.global_position
 	var travel := point - _last_target
 	_last_target = point
@@ -138,7 +141,7 @@ func _physics_process(delta: float) -> void:
 		_weight(horizontal_response, delta))
 	# Keep the trailing palm inside a narrow portrait frame under beams.
 	# Ease the lateral limit in during the drop and out as the runner rises.
-	var sliding := _runner != null and _runner.state == Player.State.SLIDING
+	var sliding := _runner != null and _runner.body_height() < 1.1
 	_slide_framing = lerpf(_slide_framing, 1.0 if sliding else 0.0, _weight(horizontal_response, delta))
 	var limit := lerpf(maximum_lateral_offset, minf(.23, maximum_lateral_offset), _slide_framing)
 	_anchor.x = clampf(_anchor.x, point.x - limit, point.x + limit)
@@ -189,6 +192,23 @@ func _physics_process(delta: float) -> void:
 	global_position = resolved
 
 
+func _sync_recovery_exclude() -> void:
+	if _body == null:
+		return
+	var exclude: Array[RID] = [_body.get_rid()]
+	var recovery := _runner.get_node_or_null("Recovery") if _runner else null
+	if recovery and recovery.active and recovery.plan and is_instance_valid(recovery.plan.body):
+		_recovery_body = recovery.plan.body
+	if is_instance_valid(_recovery_body):
+		# Keep the recovered obstacle out of the camera sweep until the chase
+		# camera has moved past it. Releasing exclusion on the finish frame snaps.
+		if global_position.z < _recovery_body.global_position.z - 1.2:
+			_recovery_body = null
+		else:
+			exclude.append(_recovery_body.get_rid())
+	_query.exclude = exclude
+
+
 func _update_warning_blend(delta: float) -> void:
 	var catcher := get_parent().get_node_or_null("Catcher") as Catcher
 	var warning := catcher != null and catcher.state != Catcher.RunState.SAFE
@@ -217,8 +237,8 @@ func _frame_height(height: float, distance: float, point: Vector3) -> float:
 	var bottom_angle := atan(tan(half_fov) * .60)
 	var depth := maxf(.5, distance - .45)
 	var height_limit := character_height
-	if _runner and _runner.state == Player.State.SLIDING:
-		height_limit = 1.02
+	if _runner:
+		height_limit = minf(height_limit, _runner.body_height())
 	var minimum := point.y + height_limit - depth * tan(top_angle - deg_to_rad(downward_tilt))
 	var maximum := point.y + depth * tan(bottom_angle + deg_to_rad(downward_tilt))
 	return clampf(height, minimum, maxf(minimum, maximum))

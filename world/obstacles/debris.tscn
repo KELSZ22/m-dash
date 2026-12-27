@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Resource" path="res://features/player/recovery/definitions/minor_obstacle.tres" id="recovery"]
+
+[sub_resource type="StandardMaterial3D" id="Mat"]
+albedo_color = Color(0.55, 0.45, 0.35, 1)
+
+[sub_resource type="BoxMesh" id="Mesh"]
+material = SubResource("Mat")
+size = Vector3(0.7, 0.35, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape"]
+size = Vector3(0.7, 0.35, 0.5)
+
+[node name="Debris" type="StaticBody3D" groups=["hazard"]]
+collision_layer = 2
+metadata/recovery = ExtResource("recovery")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.175, 0)
+shape = SubResource("Shape")
+
+[node name="Debris" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.175, 0)
+mesh = SubResource("Mesh")
