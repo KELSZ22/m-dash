@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://features/player/runner.gd" id="1"]
 [ext_resource type="Resource" path="res://features/player/default_movement.tres" id="2"]
-[ext_resource type="PackedScene" path="res://assets/models/characters/runner_rig.scn" id="3"]
+[ext_resource type="PackedScene" path="res://assets/models/characters/raid_runner.scn" id="3"]
 [ext_resource type="Script" path="res://features/player/runner_animation.gd" id="4"]
 
 [ext_resource type="Script" path="res://features/player/impact/impact_controller.gd" id="5"]
