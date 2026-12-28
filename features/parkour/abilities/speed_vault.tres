@@ -1,0 +1,13 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/parkour/speed_vault.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"speed_vault"
+display_name = "Speed Vault"
+animation_key = &"speed_vault"
+duration = 0.6
+cooldown = 0.0
+style_points = 50
+tint = Color(0.64, 0.22, 1, 1)

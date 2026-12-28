@@ -4,3 +4,7 @@
 
 [resource]
 script = ExtResource("1")
+prepare_seconds = 0.06
+step_seconds = 0.07
+cross_seconds = 0.12
+settle_seconds = 0.11

@@ -9,6 +9,7 @@ const Wallet = preload("res://features/shop/player_wallet.gd")
 signal purchased(id: StringName)
 signal saved
 
+var records := preload("res://features/scoring/style_records.gd").new()
 var wallet := Wallet.new()
 
 var stances := Stances.new()
@@ -64,6 +65,7 @@ func restore(defaults: Array[Ability]) -> void:
 	if validate(stances.equipped, defaults).is_empty():
 		slots.assign(defaults)
 	var data := Store.read(path)
+	records.restore(data.get("style_leaders", []))
 	if not data.get("owned") is Array or not data.get("slots") is Array:
 		return
 	if not data.get("equipped") is String or not data.get("selected") is String:
@@ -106,7 +108,7 @@ func save_selection() -> bool:
 
 
 func flush() -> bool:
-	return not wallet.dirty or save_selection()
+	return (not wallet.dirty and not records.dirty) or save_selection()
 
 
 func _write(equipped: StringName, choices: Array[Ability], owned: Array[StringName],
@@ -119,8 +121,9 @@ func _write(equipped: StringName, choices: Array[Ability], owned: Array[StringNa
 		abilities.append(added)
 	var ok := Store.write(path, {"owned": owned, "selected": stances.selected.id,
 			"equipped": equipped, "slots": ids, "coins": wallet.coins - price,
-			"xp": wallet.xp, "abilities": abilities})
+			"xp": wallet.xp, "abilities": abilities, "style_leaders": records.leaders})
 	if ok:
+		records.dirty = false
 		wallet.dirty = false
 	return ok
 

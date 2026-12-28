@@ -226,6 +226,10 @@ func _sync_recovery_exclude() -> void:
 	var recovery := _runner.get_node_or_null("Recovery") if _runner else null
 	if recovery and recovery.active and recovery.plan and is_instance_valid(recovery.plan.body):
 		_recovery_body = recovery.plan.body
+	# Reuse the same sweep exclusion for a vault. Leave the hurdle visible
+	# and solid while the camera travels over it after the runner lands.
+	if _runner and _runner.vault and is_instance_valid(_runner.vault.target):
+		_recovery_body = _runner.vault.target.obstacle
 	if is_instance_valid(_recovery_body):
 		# Keep the recovered obstacle out of the camera sweep until the chase
 		# camera has moved past it. Releasing exclusion on the finish frame snaps.

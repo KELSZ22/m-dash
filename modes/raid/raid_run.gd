@@ -19,6 +19,7 @@ var distance_offset: float = 0.0
 
 func _ready() -> void:
 	loadout.restore($Parkour.slots)
+	$Parkour.score.changed.connect(loadout.records.update)
 	if not loadout.apply($Parkour):
 		push_error("Could not apply loadout")
 	$StanceVisual.configure(runner, loadout.stances.equipped)
@@ -123,6 +124,7 @@ func _capture() -> void:
 func _finish_capture() -> void:
 	_capturing = false
 	$Overlay/Pursuit.text = "Caught!"
+	_show_records()
 	$Overlay/Restart.show()
 
 
@@ -130,7 +132,19 @@ func _on_state_changed(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
 		_checkpoint()
 		if not _capturing:
+			_show_records()
 			$Overlay/Restart.show()
+
+
+func _show_records() -> void:
+	var records := loadout.records
+	var lines := PackedStringArray(["Style  %d     Best  %d" % [$Parkour.score.points, records.best]])
+	if not records.leaders.is_empty():
+		lines.append("Local top five")
+		for i in records.leaders.size():
+			lines.append("%d.    %d" % [i + 1, records.leaders[i]])
+	$Overlay/Records.text = "\n".join(lines)
+	$Overlay/Records.show()
 
 
 func _on_command(action: StringName) -> void:

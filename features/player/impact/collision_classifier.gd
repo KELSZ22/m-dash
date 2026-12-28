@@ -5,10 +5,10 @@ const Recovery = preload("res://features/player/recovery/obstacle_recovery_contr
 const Path = Recovery.Definition.Path
 
 
-## Impact clip for the contact. Recovery clips start only after recoil and delay.
+## Impact clip for the contact. Recovery clips start only after recoil.
 static func classify(state: Player.State, plan: Recovery.Plan) -> StringName:
 	if plan.path == Path.BREAK:
-		return plan.definition.impact_animation
+		return plan.clip
 	if state == Player.State.AIRBORNE:
 		return &"HitAirborne"
 	if state == Player.State.SLIDING:

@@ -17,6 +17,5 @@ impact_animation = &"HitLight"
 impact_seconds = 0.1
 recoil_distance = 0.08
 recoil_seconds = 0.08
-delay_seconds = 0.05
 accelerate_seconds = 0.16
 blend_seconds = 0.04

@@ -130,7 +130,7 @@ func _run() -> void:
 		await physics_frame
 		if game.runner.reacting:
 			break
-	_check(visual.motion == visual.reaction.clip and visual.motion in [&"LaneRedirectLeft", &"LaneRedirectRight", &"HitHeavy"]
+	_check(visual.motion == visual.reaction.clip and visual.motion in [&"LaneRedirectLeft", &"LaneRedirectRight", &"HitBrace"]
 		and not controller.active and game.runner.stumble_scale < 1
 		and game.runner.state == Controller.Player.State.RUNNING, "Normal wall interrupts without ending run")
 	await _reset()

@@ -7,12 +7,15 @@ const Ability = preload("parkour_ability.gd")
 const Effect = preload("ability_effect.gd")
 const Dash = preload("dash_effect.gd")
 const Score = preload("res://features/scoring/style_score.gd")
+const SpeedVault = preload("speed_vault.gd")
+const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
 const KEYS := [&"activate_ability", &"ability_two", &"ability_three"]
 
 signal dash_phase(clip: StringName, seconds: float)
 signal activated(ability: Ability)
 signal ended(ability: Ability, cancelled: bool)
 
+@export var speed_vault: SpeedVault = preload("abilities/speed_vault.tres")
 @export var player: Player
 @export var slot_one: Ability
 @export var slot_two: Ability
@@ -26,15 +29,34 @@ var score := Score.new()
 var active: Ability
 var _dash_index := -1
 var remaining: float = 0.0
+var vault_cooldown := 0.0
 
 
 func _ready() -> void:
+	player.jump_requested.connect(_try_vault)
+	player.vault_completed.connect(_reward_vault)
 	player.state_changed.connect(_on_state)
 	player.hazard_contact.connect(_on_contact)
 	player.get_node("Impact").penalty.connect(_on_penalty)
 	for index in 3:
 		if not equip(index, [slot_one, slot_two, slot_three][index]):
 			push_warning("Invalid or duplicate ability in slot %d" % (index + 1))
+
+
+func _try_vault() -> void:
+	if active or not can_process() or not speed_vault or not speed_vault.available or vault_cooldown > 0.0:
+		return
+	var lane_x := player.lane * player.lane_width
+	for zone: Zone in get_tree().get_nodes_in_group(&"perfect_jump_zones"):
+		if zone.get_world_3d() != player.get_world_3d() or not zone.contains(player.global_position, lane_x):
+			continue
+		if player.begin_vault(zone, speed_vault.duration):
+			vault_cooldown = speed_vault.cooldown * stance.cooldown
+			return
+
+
+func _reward_vault() -> void:
+	score.award_fixed(speed_vault.style_points, speed_vault.combo_contribution)
 
 
 func equip(index: int, ability: Ability) -> bool:
@@ -59,7 +81,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func can_activate(index: int) -> bool:
-	if get_tree().paused or player.reacting or active or index < 0 or index >= 3 or cooldowns[index] > 0:
+	if get_tree().paused or player.reacting or player.vault or active or index < 0 or index >= 3 or cooldowns[index] > 0:
 		return false
 	var ability := slots[index]
 	if not ability or energy < ability.energy_cost:
@@ -157,6 +179,10 @@ func reward_style(points: int) -> void:
 func _physics_process(delta: float) -> void:
 	if player.state == Player.State.STOPPED:
 		return
+	if vault_cooldown > 0.0:
+		vault_cooldown -= delta
+		if vault_cooldown < .000001:
+			vault_cooldown = 0.0
 	score.advance(delta)
 	energy = minf(100.0, energy + regeneration * stance.regeneration * delta)
 	for index in 3:

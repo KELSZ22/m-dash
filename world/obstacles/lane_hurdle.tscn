@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://world/obstacles/perfect_jump_zone.gd" id="zone"]
 [ext_resource type="Resource" path="res://features/player/recovery/definitions/low_barrier.tres" id="recovery"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Hurdle"]
@@ -24,3 +25,6 @@ shape = SubResource("Shape_Hurdle")
 position = Vector3(0, 0.425, 0)
 mesh = SubResource("Mesh_Hurdle")
 
+[node name="PerfectJumpZone" type="Node3D" parent="."]
+position = Vector3(0, 0, 3.2)
+script = ExtResource("zone")

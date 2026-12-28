@@ -80,7 +80,15 @@ func _mesh_bounds(body: MeshInstance3D, skeleton: Skeleton3D) -> Vector2:
 
 func _check_clips(visual: Visual) -> void:
 	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
-	_check(visual.body.skin != null and skeleton.get_bone_count() == 22, "Preserve bound skeleton")
+	var base := preload("res://assets/models/characters/runner_rig.scn").instantiate()
+	var original := base.get_node("Athlete/Skeleton3D") as Skeleton3D
+	_check(visual.body.skin != null and skeleton.get_bone_count() == 58, "Articulated hero")
+	for i in original.get_bone_count():
+		_check(skeleton.get_bone_name(i) == original.get_bone_name(i) and
+			skeleton.get_bone_parent(i) == original.get_bone_parent(i) and
+			skeleton.get_bone_rest(i).is_equal_approx(original.get_bone_rest(i)), "Preserve base joint %d" % i)
+	base.free()
+	_check_joint_motion(visual, skeleton)
 	for name in visual.STATES + visual.DASH_LIBRARY.get_animation_list() + [&"Tag"]:
 		var clip := visual.motion_library.get_animation(name)
 		_check(clip != null, "Missing state clip " + name)
@@ -210,6 +218,37 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 		_check(lean_range.y - lean_range.x > 1.0, "Phase-dependent posture " + name)
 		_check(absf(head_range.x) < 7.0 and head_range.y - head_range.x < .15, "Stable forward gaze " + name)
 		print(name, " torso slant degrees: ", lean_range, "; head pitch: ", head_range)
+
+
+func _check_joint_motion(visual: Visual, skeleton: Skeleton3D) -> void:
+	var joints := Visual.JointPose.new(skeleton)
+	var fingers: Array[int] = []
+	for digit in ["Thumb", "Index", "Middle", "Ring", "Little"]:
+		for n in range(1, 4):
+			fingers.append(skeleton.find_bone(digit + str(n) + ".R"))
+	for name in [&"Run", &"speed_vault", &"SlideSustain", &"HitBrace", &"ClimbOverRecovery"]:
+		var clip := visual.motion_library.get_animation(name)
+		var ticks := roundi(clip.length * 60)
+		for i in range(ticks + 1):
+			var phase := float(i) / ticks
+			_apply(clip, skeleton, phase * clip.length)
+			var wrist := skeleton.find_bone("Hand.R")
+			var start := _global_pose(skeleton, wrist).origin
+			joints.apply(name, phase, 1.0 / 60.0)
+			_check(start.distance_to(_global_pose(skeleton, wrist).origin) < .0001, "Keep wrist path " + name)
+			for side in [".L", ".R"]:
+				var hand := _global_pose(skeleton, skeleton.find_bone("Hand" + side))
+				var arm := _global_pose(skeleton, skeleton.find_bone("Forearm" + side))
+				_check(hand.basis.y.angle_to(arm.basis.y) < deg_to_rad(74), "Wrist bend " + name)
+			if i == ticks / 2:
+				for bone in fingers:
+					var rest := skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
+					var curl := rest.angle_to(skeleton.get_bone_pose_rotation(bone))
+					if name == &"Run":
+						_check(curl > .2, "Running finger curl")
+					elif name in [&"speed_vault", &"SlideSustain"]:
+						_check(curl < .02, "Open contact hand " + name)
+	skeleton.reset_bone_poses()
 
 
 func _run() -> void:

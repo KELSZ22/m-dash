@@ -29,7 +29,7 @@ static func reachable(from: int, to: int, movement: Movement, gap: float = Profi
 	var available := (gap - 2.0) / movement.speed - 0.45 - 2.0 / Engine.physics_ticks_per_second
 	if from == to:
 		return absi(to) <= 1
-	return absi(to) <= 1 and absf(to - from) * Profile.SPACING <= movement.lane_speed * available
+	return absi(to) <= 1 and movement.lane_travel_time(Profile.SPACING, absi(to - from)) <= available
 
 
 ## A wall can only be escaped sideways. If both blocked lanes are adjacent and the

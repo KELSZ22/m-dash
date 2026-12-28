@@ -157,6 +157,8 @@ func _observe(bodies: Array[StaticBody3D], expected: StringName, solid: bool = t
 	var camera_step := 0.0
 	var frame := root.get_visible_rect().size
 	var hidden := 0
+	var brace_time := -1.0
+	var recoil_ticks := 0
 	while ticks < 170:
 		if not seen.has(visual.motion):
 			seen.append(visual.motion)
@@ -166,6 +168,11 @@ func _observe(bodies: Array[StaticBody3D], expected: StringName, solid: bool = t
 			recoiled = true
 		if runner.state == Player.State.RECOVERING and runner.body_height() < 1.05:
 			crouched = true
+		if visual.phase == &"ImpactRecoil" and visual.motion == &"HitBrace":
+			var time := visual.playback.get_current_play_position()
+			_check(time > brace_time, "Recoil playback advances on every physics tick")
+			brace_time = time
+			recoil_ticks += 1
 		var probe := _mesh_probe(bodies)
 		deepest = maxf(deepest, probe.x)
 		if not recovery.in_impact_sequence() and ticks > 6:
@@ -202,9 +209,13 @@ func _observe(bodies: Array[StaticBody3D], expected: StringName, solid: bool = t
 	if solid:
 		_check(&"ObstacleImpact" in phases, "Impact phase is visible")
 		_check(&"ImpactRecoil" in phases, "Recoil phase is visible")
-		_check(&"ImpactDelay" in phases, "Delay phase is visible")
+		if &"HitBrace" in seen:
+			_check(recoil_ticks >= 10, "Visible continuous recoil")
+			_check(deepest < .06, "Brace and path clear the obstacle")
+		if expected.begins_with("LaneRedirect"):
+			_check(ticks >= 57 and ticks <= 65, "Full redirect and acceleration take about one second")
 		_check(recoiled or expected.begins_with("HitSide"), "Visible backward recoil")
-		var impact_clip := seen.find(&"HitHeavy")
+		var impact_clip := seen.find(&"HitBrace")
 		if impact_clip < 0:
 			impact_clip = seen.find(&"HitAirborne")
 		if impact_clip < 0:
@@ -481,6 +492,16 @@ func _interruptions() -> void:
 	while recovery.active:
 		await physics_frame
 	_check(runner.lane == 1, "Newest input runs on release")
+	await _start("Repeated contact and buffered jump")
+	var wall := _place(WALL, 0, 4)
+	if await _await_hit():
+		runner.command(&"jump")
+		while recovery.active:
+			await physics_frame
+		runner.unprotected_hit.emit(wall, Vector3.BACK)
+		await _frames(2)
+		_check(hits.size() == 1 and catcher.state == Catcher.RunState.WARNING, "Same encounter cannot capture")
+		_check(runner.state == Player.State.AIRBORNE and runner.velocity.y > 0, "Buffered jump on release")
 	await _start("Pause")
 	_place(HURDLE, 0, 4)
 	await _await_hit()

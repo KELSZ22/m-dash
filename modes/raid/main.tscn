@@ -21,6 +21,9 @@
 
 [ext_resource type="PackedScene" path="res://features/catcher/catcher.tscn" id="16"]
 
+[ext_resource type="Script" path="res://features/parkour/vault_trail.gd" id="trail"]
+[ext_resource type="Script" path="res://ui/hud/vault_notice.gd" id="notice"]
+
 [sub_resource type="StandardMaterial3D" id="Glow"]
 resource_local_to_scene = true
 shading_mode = 0
@@ -190,5 +193,31 @@ theme_override_font_sizes/font_size = 24
 text = "Side view  [V]"
 script = ExtResource("15")
 chase = NodePath("../../FollowCamera")
+
+[node name="VaultTrail" type="MeshInstance3D" parent="Runner" node_paths=PackedStringArray("controller")]
+script = ExtResource("trail")
+controller = NodePath("../../Parkour")
+
+[node name="VaultNotice" type="Control" parent="Overlay" node_paths=PackedStringArray("controller")]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.25
+anchor_bottom = 0.25
+mouse_filter = 2
+script = ExtResource("notice")
+controller = NodePath("../../Parkour")
+
+[node name="Records" type="Label" parent="Overlay"]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_right = 240.0
+offset_top = -104.0
+theme_override_font_sizes/font_size = 32
+theme_override_constants/outline_size = 10
+horizontal_alignment = 1
 
 [node name="Loadout" parent="Overlay" instance=ExtResource("13")]

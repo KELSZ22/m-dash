@@ -11,9 +11,13 @@ var remaining: float = 0.0
 
 
 func award(base: int, multiplier: float = 1.0) -> void:
-	combo = mini(10, combo + 1)
+	award_fixed(roundi(base * multiplier * mini(10, combo + 1)), 1)
+
+
+func award_fixed(bonus: int, contribution: int) -> void:
+	combo = clampi(combo + contribution, 0, 10)
 	remaining = window
-	points += roundi(base * multiplier * combo)
+	points += bonus
 	changed.emit(points, combo)
 
 

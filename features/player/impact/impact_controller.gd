@@ -1,5 +1,5 @@
 ## Single gate for collisions, penalties and the momentum envelope.
-## Obstacle Recovery owns impact, recoil, delay and the recovery path.
+## Obstacle Recovery owns impact, recoil and the recovery path.
 extends Node
 
 const Player = preload("res://features/player/runner.gd")
@@ -25,23 +25,24 @@ var accelerating := false
 @onready var runner: Player = get_parent()
 @onready var recovery: Recovery = $"../Recovery"
 var _cooldown := 0.0
+var _encounter: PhysicsBody3D
 
 
 func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority - 1
 	runner.unprotected_hit.connect(_contact)
-	runner.landed.connect(_landed)
 	runner.state_changed.connect(_state_changed)
 	recovery.recovery_finished.connect(_recovered)
 
 
 func _contact(body: PhysicsBody3D, normal: Vector3) -> void:
-	if recovery.active:
+	if recovery.active or body == _encounter:
 		return
 	# During grace, release only this hazard. The chunk pool resets it.
 	if _cooldown > 0.0 or runner.reacting:
 		runner.release_hazard(body)
 		return
+	_encounter = body
 	var plan := recovery.make_plan(body, normal)
 	var guided := plan.path != Recovery.Definition.Path.BREAK
 	plan.impact_clip = Classifier.classify(runner.state, plan)
@@ -73,17 +74,6 @@ func _contact(body: PhysicsBody3D, normal: Vector3) -> void:
 		runner.release_hazard(body)
 
 
-func _landed(_speed: float) -> void:
-	if clip != &"HitAirborne":
-		return
-	if recovery.active:
-		# Touched down mid-redirect. Absorb it, then keep the feet moving.
-		if not recovery.in_impact_sequence():
-			clip = &"Stumble"
-	else:
-		runner.reacting = false
-
-
 func _recovered(_category: int, _completed: bool) -> void:
 	if clip == &"":
 		return
@@ -91,16 +81,12 @@ func _recovered(_category: int, _completed: bool) -> void:
 	accelerating = true
 	elapsed = 0.0
 	clip = &"Recovery"
-	if not (runner.state == Player.State.AIRBORNE):
-		runner.reacting = false
 
 
 func _state_changed(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
 		recovery.cancel()
 		_finish()
-	elif recovery.active and clip == &"HitSlide" and state == Player.State.RUNNING:
-		clip = recovery.clip
 
 
 func _finish() -> void:
@@ -111,6 +97,9 @@ func _finish() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Forget a cleared obstacle before its chunk can be recycled.
+	if is_instance_valid(_encounter) and runner.global_position.z < _encounter.global_position.z - 1.5:
+		_encounter = null
 	_cooldown = maxf(0, _cooldown - delta)
 	if clip == &"":
 		return
@@ -119,11 +108,8 @@ func _physics_process(delta: float) -> void:
 	var before := runner.stumble_scale
 	elapsed += delta
 	if recovery.active:
-		var shown := recovery.clip
 		recovery.advance(delta)
-		if recovery.active and recovery.clip != shown:
-			clip = recovery.clip
-		elif recovery.active:
+		if recovery.active:
 			clip = recovery.clip
 		var loss := 1.0 - (before + runner.stumble_scale) * .5
 		if loss > .00001:

@@ -23,11 +23,9 @@ enum Path { BREAK, UNDER, OVER, REDIRECT }
 @export_range(.06, .28) var impact_seconds: float = .12
 ## Backward travel away from the obstacle, in metres.
 @export_range(.04, .5) var recoil_distance: float = .22
-@export_range(.05, .22) var recoil_seconds: float = .10
-## Brief hold after recoil so the mistake reads before recovery.
-@export_range(.04, .2) var delay_seconds: float = .08
+@export_range(.05, .22) var recoil_seconds: float = .20
 ## Blend from reduced speed back to a full run after recovery.
-@export_range(.1, .5) var accelerate_seconds: float = .22
+@export_range(.1, .5) var accelerate_seconds: float = .30
 @export_range(.02, .15) var blend_seconds: float = .06
 
 @export_group("Virtual path")
@@ -47,7 +45,3 @@ enum Path { BREAK, UNDER, OVER, REDIRECT }
 ## Clip time where the crossing pose begins and ends.
 @export var cross_mark: float = .16
 @export var exit_mark: float = .4
-
-
-func recoil_speed() -> float:
-	return recoil_distance / maxf(recoil_seconds, .04)

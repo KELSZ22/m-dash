@@ -101,7 +101,7 @@ def sample(keys, t):
                 (1-u)*slope(i, f)-u*slope(i+1, f)) for f in FIELDS}
 
 
-def solve(k, upright):
+def solve(k, upright, contact_side=None):
     turn = Q(Z, radians(k['turn']))
     bank = Q(Y, radians(k['bank']))
     twist = radians(k['twist'])
@@ -125,7 +125,7 @@ def solve(k, upright):
         shoulder = rig.pose.bones['UpperArm'+side].head.copy()
         elbow = shoulder+a*bones['UpperArm'+side].length
         free = elbow+b*bones['Forearm'+side].length
-        weight = k['ww']
+        weight = k['ww'] if contact_side in (None, side) else 0
         target = free.lerp(V((sign*k['wx'], -k['wr'], k['wz'])), weight)
         # The free arm's own elbow defines the bend plane. Contacts flare outwards.
         pole = (elbow-(shoulder+free)*.5).normalized().lerp(V((sign*.8, .5, -.2)), weight*.7)
@@ -157,27 +157,34 @@ def joint_leg(side, sign, turn, x, reach, height, pitch):
 # Frame 0 of each clip starts on a 30 fps boundary. Gaps are not exported.
 TAKES = [('ClimbOverRecovery', 0, CLIMB), ('CrouchRecovery', 20, CROUCH),
          ('LaneRedirectLeft', 40, LEFT), ('LaneRedirectRight', 56, mirror(LEFT))]
-scene.frame_end = 140
-for name, start, keys in TAKES:
-    scene.timeline_markers.new(name, frame=start*2)
-    for frame in range(int(keys[-1][0]*2)+1):
-        scene.frame_set(start*2+frame)
-        k = sample(keys, frame/2)
-        hips, origin = solve(k, name.startswith('Lane'))
-        mesh = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-        bottom = min(v.co.z for v in mesh.vertices)
-        # Only push out of the support plane; airborne keys keep their height.
-        # Child rotations are local, so moving the pelvis carries the feet too.
-        pose('Pelvis', hips, origin+Z*max(0, .010-bottom))
 
-rig.animation_data.action.name = 'Recovery'
-out = root/'.godot'/'recovery'
-out.mkdir(parents=True, exist_ok=True)
-bpy.context.view_layer.objects.active = rig
-scene.frame_set(6)
-bpy.ops.wm.save_as_mainfile(filepath=str(out/'recovery.blend'), compress=True)
-assert 'FINISHED' in bpy.ops.export_scene.gltf(
-    filepath=str(out/'recovery.glb'), use_selection=True, export_format='GLB',
-    export_yup=True, export_skins=True, export_animations=True,
-    export_animation_mode='ACTIVE_ACTIONS', export_frame_range=True,
-    export_force_sampling=True, export_anim_single_armature=True)
+
+def export(take, takes, contact_side=None):
+    scene.frame_end = int((takes[-1][1] + takes[-1][2][-1][0])*2)
+    for name, start, keys in takes:
+        scene.timeline_markers.new(name, frame=start*2)
+        for frame in range(int(keys[-1][0]*2)+1):
+            scene.frame_set(start*2+frame)
+            k = sample(keys, frame/2)
+            hips, origin = solve(k, name.startswith(('Lane', 'Hit')), contact_side)
+            mesh = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+            bottom = min(v.co.z for v in mesh.vertices)
+            # Only push out of the support plane; airborne keys keep their height.
+            # Child rotations are local, so moving the pelvis carries the feet too.
+            pose('Pelvis', hips, origin+Z*max(0, .010-bottom))
+
+    rig.animation_data.action.name = take
+    out = root/'.godot'/take
+    out.mkdir(parents=True, exist_ok=True)
+    bpy.context.view_layer.objects.active = rig
+    scene.frame_set(6)
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/f'{take}.blend'), compress=True)
+    assert 'FINISHED' in bpy.ops.export_scene.gltf(
+        filepath=str(out/f'{take}.glb'), use_selection=True, export_format='GLB',
+        export_yup=True, export_skins=True, export_animations=True,
+        export_animation_mode='ACTIVE_ACTIONS', export_frame_range=True,
+        export_force_sampling=True, export_anim_single_armature=True)
+
+
+if __name__ == "__main__":
+    export('recovery', TAKES)

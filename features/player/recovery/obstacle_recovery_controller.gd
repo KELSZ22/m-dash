@@ -10,7 +10,7 @@ const Definition = preload("obstacle_recovery.gd")
 const DEFAULT = preload("definitions/high_wall.tres")
 const SIDE = preload("definitions/side_obstacle.tres")
 
-enum Phase { IDLE, IMPACT, RECOIL, DELAY, DROP, ENTRY, CROSS, EXIT }
+enum Phase { IDLE, IMPACT, RECOIL, DROP, ENTRY, CROSS, EXIT }
 
 signal recovery_started(category: Definition.Category, clip: StringName)
 signal phase_changed(phase: Phase, clip: StringName)
@@ -20,6 +20,7 @@ signal recovery_finished(category: Definition.Category, completed: bool)
 const SKIN := .03
 const DROP_SPEED := 7.0
 const AIRBORNE_REBOUND := 1.7
+const REDIRECT_TAIL := .32
 const REDIRECT_CLIP_SECONDS := 14.0 / 30.0
 
 class Plan:
@@ -44,11 +45,14 @@ var clip: StringName
 var presentation: StringName = &"Run"
 ## Clip playback multiplier that keeps poses aligned with the path.
 var clip_rate := 1.0
+## Fraction of the selected hit clip to play per second.
+var hit_rate := 1.0
 ## Clip time to jump to when a phase was skipped. Negative means none.
 var clip_start := -1.0
 var plan: Plan
 var _elapsed := 0.0
 var _phase_elapsed := 0.0
+var _path_start := 0.0
 var _floor := 0.0
 var _start := Vector3.ZERO
 var _speed := 0.0
@@ -159,7 +163,7 @@ func start(next: Plan, speed_multiplier: float) -> void:
 	_floor = _floor_height()
 	_speed = runner.movement.speed * speed_multiplier
 	# Keep the current collision shape through impact so a failed slide still
-	# reads as a standing hit, then compress or climb after the delay.
+	# reads as a standing hit, then compress or climb after recoil.
 	runner.begin_guided(0.0)
 	_enter(Phase.IMPACT)
 	recovery_started.emit(plan.definition.category, clip)
@@ -167,7 +171,7 @@ func start(next: Plan, speed_multiplier: float) -> void:
 
 
 func in_impact_sequence() -> bool:
-	return active and phase in [Phase.IMPACT, Phase.RECOIL, Phase.DELAY]
+	return active and phase in [Phase.IMPACT, Phase.RECOIL]
 
 
 func blend_seconds() -> float:
@@ -201,8 +205,6 @@ func _presentation_for(current: Phase) -> StringName:
 			return &"ObstacleImpact"
 		Phase.RECOIL:
 			return &"ImpactRecoil"
-		Phase.DELAY:
-			return &"ImpactDelay"
 		Phase.DROP, Phase.ENTRY, Phase.CROSS, Phase.EXIT:
 			if plan == null:
 				return &"Run"
@@ -232,8 +234,8 @@ func advance(delta: float) -> void:
 
 
 func _drive(delta: float) -> void:
-	if phase in [Phase.IMPACT, Phase.RECOIL, Phase.DELAY]:
-		_drive_impact()
+	if phase in [Phase.IMPACT, Phase.RECOIL]:
+		_drive_impact(delta)
 		return
 	match plan.path:
 		Definition.Path.UNDER: _drive_under()
@@ -241,34 +243,31 @@ func _drive(delta: float) -> void:
 		Definition.Path.REDIRECT: _drive_redirect(delta)
 
 
-func _drive_impact() -> void:
+func _drive_impact(delta: float) -> void:
 	var data := plan.definition
-	var clip_length := .24
-	match phase:
-		Phase.IMPACT:
-			# Reach the brace pose, then hold it through recoil and delay.
-			clip_rate = (clip_length * .42) / maxf(data.impact_seconds, .04)
-			var progress := clampf(_phase_elapsed / maxf(data.impact_seconds, .04), 0.0, 1.0)
-			var forward := lerpf(_speed, 0.0, smoothstep(0.0, 1.0, progress))
-			runner.guide = Vector3(_centring() * .35, NAN, -forward)
-			if _phase_elapsed >= data.impact_seconds:
-				_enter(Phase.RECOIL)
-		Phase.RECOIL:
-			clip_rate = 0.0
-			runner.guide = Vector3(_centring() * .2, NAN, data.recoil_speed())
-			if _phase_elapsed >= data.recoil_seconds:
-				_enter(Phase.DELAY)
-		Phase.DELAY:
-			clip_rate = 0.0
-			# Hold, and keep easing back if the contact is still overlapping.
-			var clear := _contact_gap()
-			var back := data.recoil_speed() * .35 if clear < .08 else 0.0
-			runner.guide = Vector3(0.0, NAN, back)
-			if _phase_elapsed >= data.delay_seconds and (clear >= .06 or _phase_elapsed >= data.delay_seconds + .08):
-				_begin_path()
+	# A sliding, airborne or glancing redirect continues its original clip.
+	# Reserve the tail for that travel instead of exhausting it during recoil.
+	var continues := plan.path == Definition.Path.REDIRECT and (
+		plan.side_contact or plan.impact_clip in [&"HitSlide", &"HitAirborne", &"HitSideLeft", &"HitSideRight"])
+	var brace := 4.0 / 11.0 if clip == &"HitBrace" else .42
+	if phase == Phase.IMPACT:
+		hit_rate = brace / data.impact_seconds
+		var forward := _speed * (1.0 - smoothstep(0.0, data.impact_seconds, _phase_elapsed))
+		runner.guide = Vector3(0.0, NAN, -forward)
+		if _phase_elapsed >= data.impact_seconds:
+			_enter(Phase.RECOIL)
+		return
+	hit_rate = ((1.0 - REDIRECT_TAIL if continues else 1.0) - brace) / data.recoil_seconds
+	# Integrate the distance curve across this tick. Collisions stay authoritative.
+	var step := smoothstep(0.0, data.recoil_seconds, _phase_elapsed) - smoothstep(
+		0.0, data.recoil_seconds, _phase_elapsed - delta)
+	runner.guide = Vector3(0.0, NAN, data.recoil_distance * step / delta)
+	if _phase_elapsed + .00001 >= data.recoil_seconds:
+		_begin_path()
 
 
 func _begin_path() -> void:
+	_path_start = _elapsed
 	_start = runner.global_position
 	_floor = _floor_height()
 	clip = plan.clip
@@ -297,15 +296,18 @@ func _begin_path() -> void:
 		var distance := absf(plan.lane * runner.lane_width - _start.x)
 		var seconds := _lane_seconds(distance)
 		if clip.begins_with("LaneRedirect"):
-			clip_rate = REDIRECT_CLIP_SECONDS / (seconds + .06)
+			clip_rate = REDIRECT_CLIP_SECONDS / seconds
+		else:
+			hit_rate = REDIRECT_TAIL / seconds
 		return
-	if plan.path != Definition.Path.REDIRECT:
-		runner.lane = _lane_across()
+	runner.lane = _lane_across()
 	match plan.path:
 		Definition.Path.UNDER:
 			runner.begin_guided(plan.definition.body_height)
+			# Share the crouch lead-in across the fall and the ground entry.
+			var drop := maxf(0.0, _start.y - _floor) / DROP_SPEED
+			clip_rate = plan.definition.cross_mark / (plan.definition.entry_seconds + drop)
 			if _start.y > _floor + .08:
-				clip = plan.definition.animation
 				_enter(Phase.DROP)
 			else:
 				_enter(Phase.ENTRY)
@@ -313,6 +315,7 @@ func _begin_path() -> void:
 			runner.begin_guided(plan.definition.body_height)
 			if _start.y >= _top() - .06:
 				clip_start = plan.definition.cross_mark
+				clip_rate = _cross_rate()
 				_enter(Phase.CROSS)
 			else:
 				_enter(Phase.ENTRY)
@@ -328,13 +331,10 @@ func _drive_under() -> void:
 			data.rebound_speed * AIRBORNE_REBOUND * (1.0 - smoothstep(.05, .15, _phase_elapsed)))
 		if not runner.is_on_floor() or _phase_elapsed == 0.0:
 			return
-		clip = data.animation
 		_enter(Phase.ENTRY)
-	if phase == Phase.ENTRY:
-		clip_rate = data.cross_mark / data.entry_seconds
-		if _phase_elapsed >= data.entry_seconds:
-			clip_rate = _cross_rate()
-			_enter(Phase.CROSS)
+	if phase == Phase.ENTRY and _phase_elapsed >= data.entry_seconds:
+		clip_rate = _cross_rate()
+		_enter(Phase.CROSS)
 	if phase == Phase.CROSS and _passed():
 		clip_rate = 1.0
 		_enter(Phase.EXIT)
@@ -376,18 +376,18 @@ func _drive_redirect(delta: float) -> void:
 	var target := plan.lane * runner.lane_width
 	var distance := target - _start.x
 	var seconds := _lane_seconds(absf(distance))
-	var progress := clampf(_elapsed / seconds, 0.0, 1.0)
+	var progress := clampf((_elapsed - _path_start) / seconds, 0.0, 1.0)
 	var x := _start.x + distance * smoothstep(0.0, 1.0, progress)
 	var lateral := (x - runner.global_position.x) / delta if delta > 0.0 else 0.0
-	var forward := _speed
+	var forward := _speed * smoothstep(0.0, .12, _phase_elapsed)
 	if not plan.side_contact:
 		if _flank_clear() and phase == Phase.CROSS:
 			_enter(Phase.EXIT)
 		# Cut across the face, then accelerate past the edge.
 		if phase == Phase.CROSS:
-			forward = _speed * .35 * smoothstep(0.0, .08, _phase_elapsed)
+			forward = _speed * .35 * smoothstep(.08, .20, _phase_elapsed)
 		else:
-			forward = _speed * smoothstep(-.02, .12, _phase_elapsed)
+			forward = _speed * lerpf(.35, 1.0, smoothstep(.0, .12, _phase_elapsed))
 	runner.guide = Vector3(clampf(lateral, -16.0, 16.0), NAN, -forward)
 	if progress >= 1.0 and absf(target - runner.global_position.x) < .02:
 		_finish(true)
@@ -447,12 +447,8 @@ func _flank_clear() -> bool:
 	return x >= bounds.end.x + reach or x <= bounds.position.x - reach or _passed()
 
 
-func _contact_gap() -> float:
-	if plan == null or not is_instance_valid(plan.body):
-		return INF
-	var bounds := _bounds()
-	var face := bounds.end.z
-	return runner.global_position.z - runner.half_depth() - face
+func face_distance() -> float:
+	return runner.global_position.z - _bounds().end.z
 
 
 func _floor_height() -> float:
