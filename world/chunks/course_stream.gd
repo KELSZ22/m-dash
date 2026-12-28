@@ -36,6 +36,8 @@ func start(movement: Movement, lane_width: float) -> bool:
 
 
 func advance(local_z: float) -> void:
+	# A missed coin can otherwise fill the close chase lens after a lane change.
+	chunks[_next].cull_passed_coins(local_z)
 	# The previous row is cleared only after the runner's entire shape passes it.
 	while local_z < chunks[_next].position.z - 5.0:
 		chunks[_next].clear_row()

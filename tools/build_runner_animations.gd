@@ -8,13 +8,14 @@ const CYCLE := 32.0
 const RUN_SECONDS := CYCLE / 30.0
 # Per-leg frames from strike, forward reach, ankle height and pitch.
 # Match five metres of travel per cycle through the flat support interval.
+const RUN_HALF_WIDTH := .061
 const FOOT := [
 	[0, .392, .120, 0.0], [4, -.233, .120, 0.0],
-	[6, -.518, .228, 36.0], [8, -.628, .318, 58.0],
-	[12, -.748, .468, 84.0], [16, -.652, .548, 90.0],
-	[20, -.418, .688, 80.0], [24, -.078, .742, 58.0],
-	[26, .178, .638, 36.0], [28, .402, .508, 16.0],
-	[30, .592, .262, -7.0], [31, .538, .158, -5.0], [32, .392, .120, 0.0]]
+	[6, -.495, .228, 36.0], [8, -.594, .318, 58.0],
+	[12, -.685, .453, 84.0], [16, -.597, .540, 90.0],
+	[20, -.340, .612, 80.0], [22, -.176, .635, 70.0], [24, -.010, .624, 58.0],
+	[26, .162, .578, 36.0], [28, .360, .505, 16.0],
+	[30, .544, .282, -7.0], [31, .523, .175, -5.0], [32, .392, .120, 0.0]]
 # Left support first internally for the slide's lunge. Run starts half a
 # cycle later on the right. Frame, height, hip/chest yaw, weight shift, pitch.
 const BODY := [
@@ -141,7 +142,8 @@ func _pelvis(position: Vector3, yaw: float = 0.0, roll: float = 0.0, pitch: floa
 	skeleton.set_bone_pose_position(i, _global_pose(parent).affine_inverse() * position)
 
 
-func _leg(side: String, ankle: Vector3, pitch: float, pole: Vector3 = Vector3(0, 0, 1)) -> void:
+func _leg(side: String, ankle: Vector3, pitch: float, pole: Vector3 = Vector3(0, 0, 1),
+		align_stride: bool = false) -> void:
 	var thigh := skeleton.find_bone("Thigh" + side)
 	var shin := skeleton.find_bone("Shin" + side)
 	var foot := skeleton.find_bone("Foot" + side)
@@ -150,14 +152,26 @@ func _leg(side: String, ankle: Vector3, pitch: float, pole: Vector3 = Vector3(0,
 	var l2 := rest[shin].origin.distance_to(rest[foot].origin)
 	var axis := (ankle - hip).normalized()
 	var distance := clampf(ankle.distance_to(hip), absf(l1 - l2) + .001, l1 + l2 - .001)
-	var bend := (pole - axis * pole.dot(axis)).normalized()
+	# A fixed forward pole loses its direction as the heel rises behind the
+	# hip. Keep the running knee in the forward/vertical plane through recovery.
+	var bend := axis.cross(Vector3.RIGHT).normalized() if align_stride else pole.slide(axis).normalized()
 	var along := (distance * distance + l1 * l1 - l2 * l2) / (2.0 * distance)
 	var knee := axis * along + bend * sqrt(maxf(0.0, l1 * l1 - along * along))
 	_point("Thigh" + side, knee)
 	_point("Shin" + side, axis * distance - knee)
 	# Positive foot pitch lifts the heel as the toe pushes off.
-	_orient("Foot" + side, pitch)
-	_orient("Toes" + side, pitch * .65)
+	if align_stride:
+		# Remove the rig's toe-out in rest space before rolling over the toe.
+		var toes := skeleton.find_bone("Toes" + side)
+		var forward := rest[toes].origin - rest[foot].origin
+		var align := Quaternion(Vector3.UP, -atan2(forward.x, forward.z))
+		var roll := Quaternion(Vector3.RIGHT, deg_to_rad(pitch))
+		var toe_roll := Quaternion(Vector3.RIGHT, deg_to_rad(pitch * .65))
+		_set_global_rotation(foot, roll * align * rest[foot].basis.get_rotation_quaternion())
+		_set_global_rotation(toes, toe_roll * align * rest[toes].basis.get_rotation_quaternion())
+	else:
+		_orient("Foot" + side, pitch)
+		_orient("Toes" + side, pitch * .65)
 
 
 func _arm(side: String, sign_value: float, swing: float, elbow: float, outward: float = 0.0) -> void:
@@ -197,7 +211,7 @@ func _run_pose(phase: float, sprint: bool = false) -> void:
 		var sign_value := 1.0 if side == ".L" else -1.0
 		var p := fposmod(phase + (0.0 if side == ".L" else .5), 1.0)
 		var foot := _sample(FOOT, p)
-		_leg(side, Vector3(sign_value * .092, foot[1], foot[0]), foot[2], Vector3(sign_value * .12, 0, 1))
+		_leg(side, Vector3(sign_value * RUN_HALF_WIDTH, foot[1], foot[0]), foot[2], Vector3.BACK, true)
 		_orient("Clavicle" + side, lean + 4.0, torso[2])
 		var arm := _sample(ARM, p)
 		_arm(side, sign_value, arm[0] * (1.08 if sprint else 1.0), arm[1], arm[2] * (1.08 if sprint else 1.0))

@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modes/raid/main.tscn" id="game"]
+[ext_resource type="Script" path="res://features/player/foot_shadows.gd" id="contact"]
+[ext_resource type="Script" path="res://modes/raid/raid_opening.gd" id="opening"]
+[ext_resource type="PackedScene" path="res://world/chunks/chunk.tscn" id="floor"]
+
+[node name="Main" instance=ExtResource("game")]
+
+[node name="StartRoof" parent="." instance=ExtResource("floor")]
+position = Vector3(0, 0, 12)
+
+[node name="Opening" type="Camera3D" parent="."]
+near = 0.04
+script = ExtResource("opening")
+
+[node name="Controls" type="CanvasLayer" parent="Opening"]
+layer = 2
+
+[node name="Skip" type="Button" parent="Opening/Controls"]
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -204.0
+offset_top = -138.0
+offset_right = -32.0
+offset_bottom = -42.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 28
+text = "Skip  ›"
+
+[node name="FootShadows" type="Node3D" parent="."]
+script = ExtResource("contact")

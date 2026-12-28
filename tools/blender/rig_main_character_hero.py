@@ -166,9 +166,9 @@ def classify_islands(body):
             region = "head"
         elif max_z <= 0.18:
             region = "foot.L" if center.x >= 0.0 else "foot.R"
-        elif abs(center.x) >= 0.18 and center.z >= 0.78:
+        elif abs(center.x) >= 0.18 and center.z >= 0.78 and min_z >= 0.78:
             region = "arm.L" if center.x >= 0.0 else "arm.R"
-        elif abs(center.x) >= 0.16 and center.z >= 0.96:
+        elif abs(center.x) >= 0.16 and center.z >= 0.96 and min_z >= 0.90:
             region = "arm.L" if center.x >= 0.0 else "arm.R"
         counts[region] = counts.get(region, 0) + len(island)
         for index in island:
@@ -195,7 +195,12 @@ def bones_for_region(region):
     }
 
 
-def assign_nearest_weights(body, rig, limit=4):
+def shoulder_pose_bones(point):
+    side = "L" if point.x >= 0.0 else "R"
+    return {"Chest", "Clavicle." + side, "UpperArm." + side, "Forearm." + side}
+
+
+def assign_nearest_weights(body, rig, limit=4, pose_shoulders=False):
     body.vertex_groups.clear()
     groups = {bone.name: body.vertex_groups.new(name=bone.name) for bone in rig.data.bones}
     bones = {
@@ -203,8 +208,19 @@ def assign_nearest_weights(body, rig, limit=4):
         for bone in rig.data.bones if bone.use_deform
     }
     regions = classify_islands(body)
+    shoulder_verts = 0
     for vert in body.data.vertices:
-        allowed = [name for name in bones_for_region(regions[vert.index]) if name in bones]
+        region = regions[vert.index]
+        allowed_names = bones_for_region(region)
+        if (
+            pose_shoulders
+            and region == "body"
+            and 1.12 <= vert.co.z <= 1.48
+            and abs(vert.co.x) >= 0.08
+        ):
+            allowed_names = shoulder_pose_bones(vert.co)
+            shoulder_verts += 1
+        allowed = [name for name in allowed_names if name in bones]
         ranked = sorted(
             ((bone_distance(vert.co, bones[name][0], bones[name][1]), name) for name in allowed),
             key=lambda item: item[0],
@@ -213,6 +229,8 @@ def assign_nearest_weights(body, rig, limit=4):
         total = sum(weight for _, weight in weights)
         for name, weight in weights:
             groups[name].add([vert.index], weight / total, "REPLACE")
+    if pose_shoulders:
+        print("shoulder blend verts", shoulder_verts)
     print("weighted", len(body.data.vertices), "verts to", rig.name)
 
 
@@ -362,7 +380,7 @@ def rig():
     athlete, source = load_athlete()
     marks = landmarks(body)
     helper = create_helper(marks, athlete)
-    assign_nearest_weights(body, helper)
+    assign_nearest_weights(body, helper, pose_shoulders=True)
     bind(body, helper, "Helper")
     pose_helper_to_athlete(helper, athlete)
     apply_helper(body)

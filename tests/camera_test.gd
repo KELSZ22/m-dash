@@ -16,7 +16,8 @@ var sampling: bool = true
 var tick: int = 0
 var label: String = "run"
 var test_floor: StaticBody3D
-var previous_fov: float = 80.0
+var previous_fov: float
+var run_height := Vector2(INF, -INF)
 
 
 func _initialize() -> void:
@@ -81,6 +82,10 @@ func _check_framing() -> void:
 			maximum = maximum.max(screen)
 	_check(minimum.x >= .02 and maximum.x <= .98 and minimum.y >= .03 and maximum.y <= .82,
 		"Full body / HUD clearance %s %s: %s to %s" % [size, label, minimum, maximum])
+	if label == "run" and visual.motion == &"Run":
+		var height := maximum.y - minimum.y
+		run_height.x = minf(run_height.x, height)
+		run_height.y = maxf(run_height.y, height)
 	# Check all three upcoming lane centers, including on the tallest portrait.
 	for lane in [-1, 0, 1]:
 		var ahead := Vector3(lane * game.runner.lane_width, .7, game.runner.position.z - 12.0)
@@ -111,6 +116,7 @@ func _run() -> void:
 	game.course.queue_free()
 	_floor()
 	camera = game.get_node("FollowCamera")
+	previous_fov = camera.fov
 	visual = game.runner.get_node("Visual")
 	var player := game.runner
 	var parkour: ParkourController = game.get_node("Parkour")
@@ -118,7 +124,7 @@ func _run() -> void:
 		root.size = aspect
 		label = "run"
 		await _frames(12)
-		_check(absf(camera.position.z - player.position.z - camera.camera_distance) < .03,
+		_check(absf(camera.position.z - player.position.z - camera.profile.camera_distance) < .03,
 			"Forward following keeps configured distance")
 		label = "left lane"
 		player.command(&"move_left")
@@ -131,7 +137,7 @@ func _run() -> void:
 		player.forward_scale = 1.7
 		var old_fov := camera.fov
 		await _frames(50)
-		_check(camera.fov > old_fov + 2.0 and camera.fov <= camera.base_fov + camera.speed_fov_increase,
+		_check(camera.fov > old_fov + 2.0 and camera.fov <= camera.profile.base_fov + camera.profile.speed_fov_increase,
 			"Subtle speed FOV")
 		player.forward_scale = 1.0
 		label = "jump"
@@ -165,6 +171,8 @@ func _run() -> void:
 		_check(parkour.activate(0), "Start boost for camera test")
 		await _frames(75)
 		print("Framing checks completed at ", aspect)
+	print("Sampled running height as a fraction of the viewport: ", run_height)
+	_check(run_height.x > .32 and run_height.y < .46, "Close portrait framing")
 	# Verify origin rebasing without changing the camera/target relative shot.
 	label = "rebase"
 	var before := camera.global_position - player.global_position
@@ -205,7 +213,7 @@ func _collision_checks() -> void:
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	wall.add_child(collision)
-	wall.position = game.runner.position + Vector3(0, 2, 3.4)
+	wall.position = game.runner.position + Vector3(0, 2, camera.profile.camera_distance)
 	game.add_child(wall)
 	await _frames(2)
 	_check(camera._arm_fraction < .97 and _camera_clear(), "Camera sphere retracts before a wall")

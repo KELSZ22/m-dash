@@ -71,6 +71,11 @@ func _run() -> void:
 	_check(game.runner.movement == original and controller.stance.id == &"phantom" and
 			controller.slots[2].id == &"time_shift", "Restore into Raid")
 	_check(game.get_node("StanceVisual").profile == controller.stance, "Animation profile")
+	var model := game.runner.get_node("Visual/Model/Athlete/Skeleton3D/Body") as MeshInstance3D
+	var watch := model.get_active_material(1) as StandardMaterial3D
+	_check(watch != null and watch.emission.is_equal_approx(controller.stance.color)
+			and watch.emission_texture != null and model.get_surface_override_material(0) == null,
+			"Stance tints the watch display and leaves the outfit intact")
 	_check(not controller.equip(2, manager.find(&"flow_shield")), "Controller compatibility")
 	_check(controller.activate(1) and is_equal_approx(controller.cooldowns[1], 4.5), "Cooldown")
 	controller.cancel()

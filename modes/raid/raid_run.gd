@@ -1,5 +1,7 @@
 extends Node3D
 
+signal restarting
+
 const Loadout = preload("res://features/loadout/loadout_manager.gd")
 static var save_path: String = "user://loadout.json"
 var loadout := Loadout.new(save_path)
@@ -75,7 +77,7 @@ func _refresh_pursuit() -> void:
 		label.text = "Within reach"
 		label.modulate = Color("ffae73")
 	elif catcher.state == catcher.RunState.WARNING:
-		label.text = "Catcher  %.1f m   Recover  %.1f / %.1f m" % [
+		label.text = "Catcher  %.1f m\nRecover  %.1f / %.1f m" % [
 			catcher.gap, catcher.recovery_progress, catcher.config.recovery_distance]
 		label.modulate = Color("ffae73")
 	else:
@@ -140,4 +142,5 @@ func _on_command(action: StringName) -> void:
 
 func _restart() -> void:
 	if not _capturing and _checkpoint():
+		restarting.emit()
 		get_tree().reload_current_scene()

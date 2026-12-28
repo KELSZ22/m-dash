@@ -1,0 +1,25 @@
+extends Resource
+
+@export_group("Framing")
+@export_range(2.0, 6.0) var camera_distance: float = 3.0
+@export_range(.8, 3.4) var camera_height: float = 1.78
+@export_range(0.0, 28.0) var downward_tilt: float = 10.0
+@export_range(60.0, 100.0) var base_fov: float = 75.0
+@export_range(.0, 1.0) var horizontal_tracking: float = .91
+@export_range(.0, 1.0) var maximum_lateral_offset: float = .29
+@export_range(.0, 1.0) var jump_tracking: float = .32
+@export_range(.0, 1.5) var maximum_jump_rise: float = .65
+@export_range(.01, .15) var screen_margin: float = .06
+@export_range(.6, 2.5) var character_height: float = 1.8
+@export_group("Smoothing")
+@export_range(1.0, 30.0) var forward_response: float = 14.0
+@export_range(1.0, 30.0) var horizontal_response: float = 17.0
+@export_range(1.0, 30.0) var vertical_response: float = 6.0
+@export_range(1.0, 20.0) var fov_response: float = 3.0
+@export_group("Momentum")
+@export_range(0.0, 10.0) var speed_fov_increase: float = 3.6
+@export_range(1.0, 30.0) var cruising_speed: float = 10.0
+@export_range(1.0, 40.0) var maximum_fov_speed: float = 18.0
+@export_range(.0, .25) var slide_drop: float = .12
+@export_range(.0, .03) var stride_bob: float = .009
+@export_range(0.0, 8.0) var warning_tilt: float = 3.5

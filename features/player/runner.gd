@@ -7,6 +7,7 @@ const NO_LANE := 99
 
 signal landed(impact_speed: float)
 signal unprotected_hit(body: PhysicsBody3D, normal: Vector3)
+signal hazard_bypassed(body: PhysicsBody3D)
 signal hazard_contact(body: PhysicsBody3D)
 signal state_changed(state: State)
 
@@ -189,6 +190,7 @@ func release_hazard(body: PhysicsBody3D) -> void:
 func pass_hazard(body: PhysicsBody3D) -> void:
 	add_collision_exception_with(body)
 	_passed.append(body)
+	hazard_bypassed.emit(body)
 
 
 func can_stand() -> bool:

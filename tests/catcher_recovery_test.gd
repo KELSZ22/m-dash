@@ -130,7 +130,7 @@ func _run() -> void:
 	await _frames(30)
 	_check(catcher.presence == Catcher.Presence.HIDDEN and not catcher.get_node("Model").visible,
 		"Distance recovery hides the catcher")
-	_check(camera.global_position.z - game.runner.global_position.z < camera.camera_distance + .25,
+	_check(camera.global_position.z - game.runner.global_position.z < camera.profile.camera_distance + .25,
 		"Distance recovery restores the close camera")
 
 	await _start()

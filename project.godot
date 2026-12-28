@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="M-dash"
-run/main_scene="res://modes/raid/main.tscn"
+run/main_scene="res://modes/raid/session.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 config/icon="res://icon.svg"
 

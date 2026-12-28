@@ -102,8 +102,7 @@ func _await_phase(expected: StringName, limit: int = 40) -> bool:
 	return false
 
 
-## Deepest penetration of the skinned body into any solid obstacle, and its
-## lowest vertex. Sampling every seventh vertex keeps this affordable.
+## Probe the whole outfit. A sparse sample can miss the lowest knee fold.
 func _mesh_probe(bodies: Array[StaticBody3D]) -> Vector2:
 	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
 	var skin := visual.body.skin
@@ -126,7 +125,7 @@ func _mesh_probe(bodies: Array[StaticBody3D]) -> Vector2:
 	var influences := bones.size() / vertices.size()
 	var depth := 0.0
 	var low := INF
-	for vertex in range(0, vertices.size(), 7):
+	for vertex in vertices.size():
 		var point := Vector3.ZERO
 		for influence in influences:
 			var slot := vertex * influences + influence
@@ -383,7 +382,7 @@ func _walls() -> void:
 	if await _await_hit():
 		var seen := await _observe([tall], &"HitSlide")
 		_check(runner.lane != 0, "Slides off beside the wall")
-		_check(&"HitSlide" in seen, "Slide recovery stays readable")
+		_check(&"HitSlide" in seen and &"SlideExit" in seen, "Unfold the slide after a wall redirect")
 	for side in [-1, 1]:
 		await _start("Side contact %d" % side)
 		var flank := _place(WALL, side * 2.5, 2.6)

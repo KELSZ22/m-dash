@@ -185,6 +185,16 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 			_check(_forward_lean(hips.basis.y) >= 7.0 and _forward_lean(hips.basis.y) <= 11.0,
 				"Subtle forward hip tilt " + name)
 			for side in [".L", ".R"]:
+				var hip := _global_pose(skeleton, skeleton.find_bone("Thigh" + side)).origin
+				var joint := _global_pose(skeleton, skeleton.find_bone("Shin" + side)).origin
+				var ankle := _global_pose(skeleton, skeleton.find_bone("Foot" + side)).origin
+				var toe := _global_pose(skeleton, skeleton.find_bone("Toes" + side)).origin
+				var outward := 1.0 if side == ".L" else -1.0
+				_check(ankle.x * outward > .04 and ankle.x * outward < .08,
+					"Separate foot tracks under the hips " + name + side)
+				_check(absf(joint.x - hip.x) < .03 and absf(joint.x - ankle.x) < .03,
+					"Knee stays aligned through heel recovery " + name + side)
+				_check(absf(toe.x - ankle.x) < .01, "Forward toe alignment " + name + side)
 				var shoulder := _global_pose(skeleton, skeleton.find_bone("UpperArm" + side)).origin
 				var elbow := _global_pose(skeleton, skeleton.find_bone("Forearm" + side)).origin
 				var wrist := _global_pose(skeleton, skeleton.find_bone("Hand" + side)).origin

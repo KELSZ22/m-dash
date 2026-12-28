@@ -1,94 +1,84 @@
-# Immersive third-person camera
+# Raid opening and portrait camera
 
-The gameplay camera now sits closer and lower while preserving the existing
-`FollowCamera` Camera3D node, target reference, scenes, portrait settings and
-Compatibility renderer. Character meshes, movement, abilities and UI are unchanged.
+Play the project with F5 to start mid-stride. The project launches
+`modes/raid/session.tscn`, which inherits `main.tscn`. Running the base scene
+directly still starts gameplay immediately.
 
-## Defaults and tuning
+## Rendered previews
 
-Select `FollowCamera` in either Raid scene and edit its script properties:
+| Recording | What to look for |
+| --- | --- |
+| [Stride comparison](camera_review/stride_comparison.webm) | Synchronized rear and front views at quarter speed. The updated knees and toes track forward through heel recovery |
+| [Running start and movement](camera_review/running_start.webm) | Foot contact, face reveal, side tracking, chase at 3 s, lane change, jump, slide and Dash |
+| [Collision and recovery](camera_review/catcher_recovery.webm) | Wall impact, catcher warning, 100 m recovery and return to close follow |
+| [Tall portrait](camera_review/tall_dash.webm) | 9:20 framing and a Dash through the first wall |
 
-| Property | Default | Purpose |
-| --- | --- | --- |
-| `camera_distance` | 3.3 m | Close follow distance behind the player |
-| `camera_height` | 1.85 m | Base height above the roof |
-| `downward_tilt` | 8 degrees | Fixed pitch; yaw and roll remain level |
-| `base_fov` | 80 degrees | Vertical perspective FOV; portrait keeps height |
-| `speed_fov_increase` | 5 degrees | Maximum gradual FOV increase at high speed |
-| `cruising_speed` / `maximum_fov_speed` | 10 / 18 m/s | Speed range for the FOV effect |
-| `horizontal_tracking` | 0.85 | Partial lane tracking |
-| `maximum_lateral_offset` | 0.35 m | Bounds camera lag so fast lane changes stay framed |
-| `jump_tracking` / `maximum_jump_rise` | 0.25 / 0.65 m | Gentle vertical following target |
-| `forward_response` | 14 | Speed-change damping with velocity lead |
-| `horizontal_response` / `vertical_response` | 12 / 6 | Lane and height damping |
-| `fov_response` | 3 | FOV easing rate |
-| `collision_radius` / `collision_margin` | 0.16 / 0.04 m | Swept lens clearance |
-| `camera_collision_mask` | 1 + 2 | Roofs and obstacles; ignores the player |
-| `ground_collision_mask` | 1 | Ground height ray |
-| `obstruction_lookahead` | 0.35 s | Anticipate overhead camera obstructions |
-| `low_clearance_height` | 0.80 m | Temporary lower path when an overhead beam blocks the lens |
+The videos are outside the game import path via `.gdignore`. The comparison
+uses the original and revised Run clips on the same rig. The three gameplay
+recordings use the revised clips.
 
-Exponential smoothing handles forward speed changes without a permanent
-speed-dependent trailing gap. The camera follows ground height and a fraction of
-jump elevation, never skeletal head bob or slide posture. Head/feet framing guards
-can override the normal height target to preserve the shot, including boosted
-jumps. The lower screen region is reserved for the existing HUD.
+## Timing and control
 
-The camera uses a reusable sphere shape and physics sweeps as a SpringArm3D
-equivalent. An obstruction retracts the camera immediately to avoid intersection;
-clearance recovery eases outward. A predicted beam obstruction lowers the camera
-toward a clearer path before impact, then eases back. This replaces an initial
-prototype that dropped abruptly under beams. Pitch and roll do not change during
-clearance adjustments. No collision-dependent FOV jumps or character hiding are used.
+`modes/raid/raid_opening.gd` tracks the live character across a temporary
+extension of the starting roof. At the default pace the runner covers 21 m
+before reaching the original starting line. The existing run clip uses actual
+velocity for cadence. Soft contact shadows follow the feet on the flat roof.
 
-Pause freezes camera updates. Game-over holds the shot. A newly loaded scene
-resets follow/FOV state, and course origin rebasing shifts the cached anchor safely.
+| Time in seconds | Action |
+| --- | --- |
+| 0–0.49 | Track the running feet at 5.5 m/s |
+| 0.49–1.34 | Rise toward the face at a three-quarter angle |
+| 1.38–2.22 | Move alongside as the runner accelerates from 1.60 to 2.40 seconds |
+| 2.07–3.00 | Curve into the live chase transform and FOV, then enable controls and HUD |
 
-## Files changed for this task
+Tap Skip or press Space, Enter or Escape to take control immediately at the
+current location. A restart uses a 0.48 s transition. Loadout → Reduce camera
+motion saves the preference in `user://camera.cfg`. This skips future openings
+and suppresses stride bob, impact and landing dips, slide drop and speed or
+warning FOV changes. Catcher framing and collision clearance remain active.
 
-- `features/camera/follow_camera.gd`: replaces the distant fixed-offset follow.
-- `tests/camera_test.gd`: framing, collision, smoothing and state checks.
-- `tools/review_camera.gd`: controller-driven rendered captures, without writing
-  a player profile, under the ignored `.godot/camera_review/` directory.
-- This report. Previously staged animation/Front Flip work remains preserved.
+## Tuning
+
+Edit the Profile on FollowCamera. The default resource is
+`features/camera/portrait_chase.tres` with defaults from `chase_profile.gd`.
+The chase camera stays active throughout the opening so the handoff preserves
+velocity and the running animation.
+
+| Setting | Default |
+| --- | --- |
+| Distance and height | 3.0 m and 1.78 m |
+| Vertical FOV and downward pitch | 75° and 10° |
+| Lane tracking and maximum offset | 91% and 0.29 m |
+| Jump tracking and maximum rise | 32% and 0.65 m |
+| Stride movement and slide drop | 0.009 m and 0.12 m |
+| Forward, lateral, vertical and FOV response rates | 14, 17, 6 and 3 per second |
+| Maximum speed FOV increase | 3.6° |
+
+`features/catcher/catcher_config.tres` adds 1.05 m distance, 0.55 m height
+and 1.5° FOV over 0.45 s. The profile adds 3.5° of tilt. The same blend
+reverses after a successful Dash or 100 m of recovery.
+
+The camera uses exponential smoothing, swept sphere clearance and predictive
+beam checks. Sudden obstructions can require immediate retraction. The runner
+signals protected passes to the camera so a bypassed wall cannot block the
+view. Course chunks hide passed coin meshes independently of pickup physics.
 
 ## Validation
 
-Used the installed Godot 4.8 stable console executable on Windows. Rendered
-captures used Compatibility / OpenGL on Intel UHD 630.
+Run from the project root with Godot 4.8.
 
-```powershell
-$godotExe = 'D:/Windows/Installers/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe'
-& $godotExe --headless --fixed-fps 60 --path . --script tests/camera_test.gd
-& $godotExe --path . --fixed-fps 60 --script tools/review_camera.gd
+```sh
+godot --headless --fixed-fps 60 --script tests/raid_opening_test.gd
+godot --headless --fixed-fps 60 --script tests/runner_animation_test.gd
+godot --headless --fixed-fps 60 --script tests/camera_test.gd
+godot --headless --fixed-fps 60 --script tests/catcher_recovery_test.gd
+godot --headless --fixed-fps 60 --script tests/dash_test.gd
+godot --disable-vsync --audio-driver Dummy --fixed-fps 30 --script tools/review_raid_session.gd
 ```
 
-The camera suite passes at 720x1280, 720x1440 and 720x1600. It projects the
-character's skinned mesh vertices, checking full head-to-feet bounds and HUD
-clearance during run, sprint, lane changes, jump/landing, slide/recovery,
-Front Flip, Air Spin and Air Boost. It also checks all three lane centers 12 m
-ahead, fixed horizon, gradual FOV, configured cruising distance, pause, game-over,
-origin rebase, sphere clearance from a wall/beam/player and damped arm recovery.
-
-The beam case's largest vertical step fell from approximately 1.05 m to 0.191 m
-per 60 Hz tick after predictive clearance smoothing. An obstruction appearing
-without warning can still require immediate retraction for collision safety.
-
-All nine suites passed: camera, foundation, runner, runner animation, Front Flip,
-parkour, loadout, economy and world. Existing tests also cover input and scene
-restart. World checks traversed 1,200 rows with bounded node count and memory.
-Rendered run, tall portrait, sprint, lane transition, jump apex, slide and stunt
-captures were inspected. No remaining script/test failures were observed.
-
-## Outstanding checks and limits
-
-- Physical Android playtesting, touch feel, performance profiling and human
-  approval of camera comfort remain. Fixed-timestep capture is not an FPS benchmark.
-- Tuning assumes the current approximately 1.8 m character and flat rooftop course.
-  New character proportions, slopes, tightly enclosed spaces or extreme occlusions
-  need the same framing/collision review; this does not fade obstructing walls.
-- Sweeps prioritize collision safety over holding the exact 3.3 m distance.
-  Temporary clearance adjustments can move the lens below its normal base height.
-
-No dependencies, downloads, commits, project settings or unrelated gameplay
-changes were made. Restart an already-running game to load the new camera setup.
+The review tool drives a separate session with player saves disabled. It
+writes PNG sequences under `.godot/raid_review/`. The captures were inspected
+using the Compatibility renderer on an Intel UHD 630. Headless framing checks
+at 720×1280, 720×1440 and 720×1600 measured the running character at 35–40%
+of screen height. Physical Android touch, comfort and frame pacing still need
+device testing. Fixed-timestep recordings do not measure device performance.

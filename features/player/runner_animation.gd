@@ -401,7 +401,9 @@ func _desired_motion() -> StringName:
 		return motion if _elapsed < motion_library.get_animation(motion).length else &"Recovery"
 	if motion == &"HitLight":
 		return &"Recovery"
-	if _previous_state == Player.State.SLIDING:
+	# A wall redirect ends in RECOVERING with the slide brace still held.
+	# Unfold the lead knee before returning to the running stride.
+	if _previous_state == Player.State.SLIDING or motion == &"HitSlide":
 		return &"SlideExit"
 	if motion == &"SlideExit":
 		if _elapsed < runner.movement.slide_recovery_seconds:

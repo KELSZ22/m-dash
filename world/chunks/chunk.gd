@@ -49,7 +49,15 @@ func populate(plan: Planner.Row) -> void:
 		var coin := coins[index]
 		coin.position = Vector3(row.lane * Profile.SPACING, 0.8, 2 - 3 * index)
 		coin.show()
+		coin.get_node("Disc").show()
 		coin.monitoring = true
+
+
+func cull_passed_coins(runner_z: float) -> void:
+	# Only hide the visual. Pickup and scoring still use the original Area3D.
+	for coin in coins:
+		if coin.visible and position.z + coin.position.z > runner_z - .6:
+			coin.get_node("Disc").hide()
 
 
 func clear_row() -> void:

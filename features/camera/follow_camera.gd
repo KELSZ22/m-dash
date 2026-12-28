@@ -6,28 +6,17 @@ const Catcher = preload("res://features/catcher/catcher.gd")
 const CatcherConfig = preload("res://features/catcher/catcher_config.gd")
 const DEFAULT_CATCHER = preload("res://features/catcher/catcher_config.tres")
 
+const Profile = preload("chase_profile.gd")
+const Visual = preload("res://features/player/runner_animation.gd")
+
 @export var target: Node3D
 @export var catcher_config: CatcherConfig = DEFAULT_CATCHER
-@export_group("Framing")
-@export_range(2.0, 6.0) var camera_distance: float = 3.4
-@export_range(.8, 3.4) var camera_height: float = 2.05
-@export_range(0.0, 28.0) var downward_tilt: float = 12.0
-@export_range(60.0, 100.0) var base_fov: float = 80.0
-@export_range(.0, 1.0) var horizontal_tracking: float = .85
-@export_range(.0, 1.0) var maximum_lateral_offset: float = .35
-@export_range(.0, 1.0) var jump_tracking: float = .25
-@export_range(.0, 1.5) var maximum_jump_rise: float = .65
-@export_range(.01, .15) var screen_margin: float = .06
-@export_range(.6, 2.5) var character_height: float = 1.8
-@export_group("Smoothing")
-@export_range(1.0, 30.0) var forward_response: float = 14.0
-@export_range(1.0, 30.0) var horizontal_response: float = 12.0
-@export_range(1.0, 30.0) var vertical_response: float = 6.0
-@export_range(1.0, 20.0) var fov_response: float = 3.0
-@export_group("Momentum")
-@export_range(0.0, 10.0) var speed_fov_increase: float = 5.0
-@export_range(1.0, 30.0) var cruising_speed: float = 10.0
-@export_range(1.0, 40.0) var maximum_fov_speed: float = 18.0
+@export var profile: Profile = preload("portrait_chase.tres")
+@export var reduced_motion := false
+var _visual: Visual
+var _stride_phase := 0.0
+var _stride_weight := 0.0
+
 @export_group("Collision")
 @export_flags_3d_physics var camera_collision_mask: int = 3
 @export_flags_3d_physics var ground_collision_mask: int = 1
@@ -50,7 +39,9 @@ var _hit_strength := 0.0
 @export_range(.1, .4) var landing_duration: float = .21
 
 var _slide_framing := 0.0
+var _warning_time := 0.0
 var _warning_blend := 0.0
+var _bypassed: PhysicsBody3D
 var _recovery_body: PhysicsBody3D
 var _anchor: Vector3
 var _last_target: Vector3
@@ -75,11 +66,12 @@ func _ready() -> void:
 	_body = target as CharacterBody3D
 	_runner = target as Player
 	if _runner:
+		_visual = _runner.get_node("Visual")
+		_runner.hazard_bypassed.connect(_on_bypass)
 		_runner.landed.connect(_on_landed)
 		_runner.get_node("Impact").penalty.connect(_on_penalty)
-	_forward_velocity = _body.velocity.z if _body else 0.0
-	if _runner and _runner.state == Player.State.RUNNING:
-		_forward_velocity = -_runner.movement.speed * _runner.forward_scale
+	if profile == null:
+		profile = Profile.new()
 	if catcher_config == null:
 		catcher_config = DEFAULT_CATCHER
 	# Move after player physics, animation, catcher state and course origin rebasing.
@@ -87,13 +79,7 @@ func _ready() -> void:
 	projection = Camera3D.PROJECTION_PERSPECTIVE
 	keep_aspect = Camera3D.KEEP_HEIGHT
 	near = .05
-	fov = base_fov
-	rotation_degrees = Vector3(-downward_tilt, 0, 0)
-	_anchor = target.global_position
-	_ground_height = _anchor.y
-	_anchor.y += camera_height
-	_last_target = target.global_position
-	global_position = _anchor + Vector3.BACK * camera_distance
+	reset_tracking()
 	_sphere.radius = collision_radius
 	_query.shape = _sphere
 	_query.margin = collision_margin
@@ -102,6 +88,19 @@ func _ready() -> void:
 		_query.exclude = [_body.get_rid()]
 		_ground_query.exclude = [_body.get_rid()]
 	_sync_recovery_exclude()
+
+
+func reset_tracking() -> void:
+	_forward_velocity = _body.velocity.z if _body else 0.0
+	if _runner and _runner.state == Player.State.RUNNING:
+		_forward_velocity = -_runner.movement.speed * _runner.forward_scale
+	fov = profile.base_fov
+	rotation_degrees = Vector3(-profile.downward_tilt, 0, 0)
+	_anchor = target.global_position
+	_ground_height = _anchor.y
+	_anchor.y += profile.camera_height
+	_last_target = target.global_position
+	global_position = _anchor + Vector3.BACK * profile.camera_distance
 
 
 func _on_penalty(_clip: StringName, severity: float) -> void:
@@ -132,36 +131,46 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Dampen speed changes, with velocity lead to avoid a permanent trailing
 		# gap at constant speed. The close camera stays close during a sprint.
-		var weight := _weight(forward_response, delta)
+		var weight := _weight(profile.forward_response, delta)
 		var speed_z := _body.velocity.z if _body else travel.z / maxf(delta, .00001)
 		_forward_velocity = lerpf(_forward_velocity, speed_z, weight)
 		var lead := _forward_velocity * delta * (1.0 - weight) / maxf(weight, .00001)
 		_anchor.z = lerpf(_anchor.z, point.z + lead, weight)
-	_anchor.x = lerpf(_anchor.x, point.x * horizontal_tracking,
-		_weight(horizontal_response, delta))
+	_update_warning_blend(delta)
+	# The catcher runs just to the left. Frame both shoulders during pursuit.
+	var lateral := lerpf(point.x * profile.horizontal_tracking, point.x - .14, _warning_blend)
+	_anchor.x = lerpf(_anchor.x, lateral,
+		_weight(profile.horizontal_response, delta))
 	# Keep the trailing palm inside a narrow portrait frame under beams.
 	# Ease the lateral limit in during the drop and out as the runner rises.
 	var sliding := _runner != null and _runner.body_height() < 1.1
-	_slide_framing = lerpf(_slide_framing, 1.0 if sliding else 0.0, _weight(horizontal_response, delta))
-	var limit := lerpf(maximum_lateral_offset, minf(.23, maximum_lateral_offset), _slide_framing)
+	_slide_framing = lerpf(_slide_framing, 1.0 if sliding else 0.0, _weight(profile.horizontal_response, delta))
+	var limit := lerpf(profile.maximum_lateral_offset, minf(.145, profile.maximum_lateral_offset), _slide_framing)
 	_anchor.x = clampf(_anchor.x, point.x - limit, point.x + limit)
 	_update_ground(point)
-	_update_warning_blend(delta)
-	var height := camera_height + catcher_config.camera_warning_height_offset * _warning_blend
-	var distance := camera_distance + catcher_config.camera_warning_distance_offset * _warning_blend
-	var jump := clampf((point.y - _ground_height) * jump_tracking, 0.0, maximum_jump_rise)
+	var height := profile.camera_height + catcher_config.camera_warning_height_offset * _warning_blend
+	if not reduced_motion:
+		height -= profile.slide_drop * _slide_framing
+	var distance := profile.camera_distance + catcher_config.camera_warning_distance_offset * _warning_blend
+	var jump := clampf((point.y - _ground_height) * profile.jump_tracking, 0.0, profile.maximum_jump_rise)
 	_anchor.y = lerpf(_anchor.y, _ground_height + height + jump,
-		_weight(vertical_response, delta))
+		_weight(profile.vertical_response, delta))
 	var speed := maxf(0.0, -_body.velocity.z) if _body else 0.0
-	var momentum := clampf(inverse_lerp(cruising_speed, maxf(cruising_speed + .1, maximum_fov_speed), speed), 0.0, 1.0)
-	var warning_fov := catcher_config.camera_warning_fov_offset * _warning_blend
-	fov = lerpf(fov, base_fov + momentum * speed_fov_increase + warning_fov, _weight(fov_response, delta))
-	rotation_degrees = Vector3(-downward_tilt, 0, 0)
+	var momentum := clampf(inverse_lerp(profile.cruising_speed, maxf(profile.cruising_speed + .1, profile.maximum_fov_speed), speed), 0.0, 1.0)
+	if reduced_motion:
+		momentum = 0.0
+	var warning_fov := 0.0 if reduced_motion else catcher_config.camera_warning_fov_offset * _warning_blend
+	fov = lerpf(fov, profile.base_fov + momentum * profile.speed_fov_increase + warning_fov, _weight(profile.fov_response, delta))
+	var tilt := profile.downward_tilt + profile.warning_tilt * _warning_blend
+	rotation_degrees = Vector3(-tilt, 0, 0)
 	var goal := _anchor + Vector3.BACK * distance
 	_hit_phase = minf(1.0, _hit_phase + delta / impact_seconds)
-	goal.y -= _hit_strength * smoothstep(0, .25, _hit_phase) * (1.0 - smoothstep(.25, 1, _hit_phase))
+	if not reduced_motion:
+		goal.y += _stride_offset(delta)
+		goal.y -= _hit_strength * smoothstep(0, .25, _hit_phase) * (1.0 - smoothstep(.25, 1, _hit_phase))
 	_dip_phase = minf(1.0, _dip_phase + delta / landing_duration)
-	goal.y -= _dip_strength * smoothstep(0, .32, _dip_phase) * (1.0 - smoothstep(.32, 1, _dip_phase))
+	if not reduced_motion:
+		goal.y -= _dip_strength * smoothstep(0, .32, _dip_phase) * (1.0 - smoothstep(.32, 1, _dip_phase))
 	goal.y = _frame_height(goal.y, distance, point)
 	var pivot := Vector3(_anchor.x, point.y + .22, point.z)
 	var fraction := _clear_fraction(pivot, goal)
@@ -192,6 +201,24 @@ func _physics_process(delta: float) -> void:
 	global_position = resolved
 
 
+func _stride_offset(delta: float) -> float:
+	if not _visual:
+		return 0.0
+	var running := _visual.motion == &"Run" or _visual.motion == &"Sprint"
+	_stride_weight = lerpf(_stride_weight, float(running), _weight(12.0, delta))
+	if running:
+		var length := _visual.playback.get_current_length()
+		_stride_phase = _visual.playback.get_current_play_position() / maxf(.001, length)
+	return -sin(_stride_phase * TAU * 2.0) * profile.stride_bob * _stride_weight
+
+
+func _on_bypass(body: PhysicsBody3D) -> void:
+	# Dash and Shield pass through solid walls. Keep the collision exception
+	# local to the camera and clear the visual before it fills the lens.
+	_bypassed = body
+	body.hide()
+
+
 func _sync_recovery_exclude() -> void:
 	if _body == null:
 		return
@@ -206,6 +233,13 @@ func _sync_recovery_exclude() -> void:
 			_recovery_body = null
 		else:
 			exclude.append(_recovery_body.get_rid())
+	if is_instance_valid(_bypassed):
+		if global_position.z < _bypassed.global_position.z - 1.2:
+			if _bypassed.collision_layer != 0:
+				_bypassed.show()
+			_bypassed = null
+		else:
+			exclude.append(_bypassed.get_rid())
 	_query.exclude = exclude
 
 
@@ -213,7 +247,8 @@ func _update_warning_blend(delta: float) -> void:
 	var catcher := get_parent().get_node_or_null("Catcher") as Catcher
 	var warning := catcher != null and catcher.state != Catcher.RunState.SAFE
 	var duration := maxf(.05, catcher_config.camera_transition_duration)
-	_warning_blend = move_toward(_warning_blend, 1.0 if warning else 0.0, delta / duration)
+	_warning_time = move_toward(_warning_time, float(warning), delta / duration)
+	_warning_blend = smoothstep(0.0, 1.0, _warning_time)
 
 
 func _weight(response: float, delta: float) -> float:
@@ -233,14 +268,15 @@ func _frame_height(height: float, distance: float, point: Vector3) -> float:
 	# Guard the head and feet without changing pitch, rolling the horizon or
 	# zooming on each jump. Reserve the lower HUD area as well as screen edges.
 	var half_fov := deg_to_rad(fov * .5)
-	var top_angle := atan(tan(half_fov) * (1.0 - screen_margin * 2.0))
+	var top_angle := atan(tan(half_fov) * (1.0 - profile.screen_margin * 2.0))
 	var bottom_angle := atan(tan(half_fov) * .60)
-	var depth := maxf(.5, distance - .45)
-	var height_limit := character_height
+	# A low slide extends the supporting arm towards the lens.
+	var depth := maxf(.5, distance - lerpf(.25, .88, _slide_framing))
+	var height_limit := profile.character_height
 	if _runner:
 		height_limit = minf(height_limit, _runner.body_height())
-	var minimum := point.y + height_limit - depth * tan(top_angle - deg_to_rad(downward_tilt))
-	var maximum := point.y + depth * tan(bottom_angle + deg_to_rad(downward_tilt))
+	var minimum := point.y + height_limit - depth * tan(top_angle + rotation.x)
+	var maximum := point.y + depth * tan(bottom_angle - rotation.x)
 	return clampf(height, minimum, maxf(minimum, maximum))
 
 

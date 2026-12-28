@@ -104,9 +104,9 @@ func _run() -> void:
 	_check(not controller.active and runner.forward_scale == 1 and not controller.activate(1), "Cooldown")
 	runner.collision_mask = 1
 	await _ticks(80)
-	print("FOV base, peak, restored: ", camera.base_fov, ", ", peak, ", ", camera.fov)
-	_check(peak > camera.base_fov and peak <= camera.base_fov + camera.speed_fov_increase
-		and absf(camera.fov - camera.base_fov) < .1, "Smooth camera return")
+	print("FOV base, peak, restored: ", camera.profile.base_fov, ", ", peak, ", ", camera.fov)
+	_check(peak > camera.profile.base_fov and peak <= camera.profile.base_fov + camera.profile.speed_fov_increase
+		and absf(camera.fov - camera.profile.base_fov) < .1, "Smooth camera return")
 	await _ticks(170)
 	_check(controller.activate(1), "Ready after five seconds")
 	await _ticks(16)
