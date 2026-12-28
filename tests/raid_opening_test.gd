@@ -60,7 +60,7 @@ func _run() -> void:
 	var start := runner.position
 	_check(visual.motion == &"Run" and runner.velocity.z < 0, "Already running on the first frame")
 	var skeleton := visual.body.get_parent() as Skeleton3D
-	var ankle := skeleton.find_bone("Foot.R")
+	var ankle := skeleton.find_bone("Foot.L")
 	var plant := skeleton.global_transform * visual._bone_pose(ankle).origin
 	await _frames(6)
 	var contact := skeleton.global_transform * visual._bone_pose(ankle).origin

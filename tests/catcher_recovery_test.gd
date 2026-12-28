@@ -104,6 +104,8 @@ func _run() -> void:
 	var before := catcher.recovery_progress
 	await _frames(12)
 	_check(catcher.recovery_progress > before, "Recovery measures forward distance")
+	_check(catcher.visual.stride_intensity == 1.0 and is_equal_approx(-game.runner.velocity.z, game.runner.movement.speed),
+		"Pressure stride keeps normal movement speed")
 	var held := catcher.recovery_progress
 	paused = true
 	await _frames(8)
@@ -128,6 +130,9 @@ func _run() -> void:
 			break
 	_check(catcher.state == Catcher.RunState.SAFE, "Running 100 meters restores SAFE")
 	await _frames(30)
+	_check(is_equal_approx(catcher.visual.stride_intensity,
+			catcher.visual.intensity_for(-game.runner.velocity.z)),
+		"Distance recovery blends back to the current pace")
 	_check(catcher.presence == Catcher.Presence.HIDDEN and not catcher.get_node("Model").visible,
 		"Distance recovery hides the catcher")
 	_check(camera.global_position.z - game.runner.global_position.z < camera.profile.camera_distance + .25,
@@ -144,6 +149,11 @@ func _run() -> void:
 	_check(parkour.activate(1) and catcher.state == Catcher.RunState.SAFE, "Successful Dash restores SAFE")
 	await _frames(30)
 	_check(catcher.presence == Catcher.Presence.HIDDEN, "Dash recovery retreats the catcher")
+	_check(catcher.visual.stride_intensity == 2.0, "Dash takes priority over pressure")
+	await _frames(36)
+	_check(is_equal_approx(catcher.visual.stride_intensity,
+			catcher.visual.intensity_for(-game.runner.velocity.z)),
+		"Dash returns to the current pace")
 
 	await _start()
 	await _hit()

@@ -5,6 +5,7 @@ extends RefCounted
 const LIMIT := 5
 var _previous: Array[int] = []
 var leaders: Array[int] = []
+var last_run: Dictionary = {}
 var dirty := false
 var best: int:
 	get:
@@ -39,3 +40,26 @@ func update(points: int, _combo: int) -> void:
 	if leaders != ranked:
 		leaders = ranked
 		dirty = true
+
+
+func serialized_run() -> Dictionary:
+	# JSON numbers cannot represent every 64-bit procedural seed exactly.
+	var result := last_run.duplicate()
+	if result.has("seed"):
+		result.seed = str(result.seed)
+	return result
+
+
+func restore_run(data: Variant) -> void:
+	last_run = {}
+	if not data is Dictionary or not data.get("tier") is String or data.tier.length() > 32:
+		return
+	var seed_text := str(data.get("seed"))
+	if not seed_text.is_valid_int() or str(seed_text.to_int()) != seed_text:
+		return
+	for field in ["score", "distance", "peak_speed", "duration", "version"]:
+		var value: Variant = data.get(field)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value) or value < 0:
+			return
+	last_run = {"score": int(data.score), "distance": data.distance, "peak_speed": data.peak_speed,
+		"tier": data.tier, "duration": data.duration, "version": int(data.version), "seed": seed_text.to_int()}

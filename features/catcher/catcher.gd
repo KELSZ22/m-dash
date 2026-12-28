@@ -3,7 +3,6 @@ extends Node3D
 
 const Player = preload("res://features/player/runner.gd")
 const Visual = preload("res://features/player/runner_animation.gd")
-const MOTION = preload("res://assets/animations/runner_motion.tres")
 const Dash = preload("res://features/parkour/dash_effect.gd")
 const Ability = preload("res://features/parkour/parkour_ability.gd")
 const Config = preload("res://features/catcher/catcher_config.gd")
@@ -29,7 +28,7 @@ var _write := 0
 var _read := 0
 var _trail := PackedVector3Array()
 var _clips: Array[StringName] = []
-var _vault_times := PackedFloat32Array()
+var _pose_times := PackedFloat32Array()
 var _motion: StringName = &"Sprint"
 var gap: float
 var caught := false
@@ -50,12 +49,13 @@ func _ready() -> void:
 		config = DEFAULT_CONFIG
 	process_physics_priority = runner.process_physics_priority + 2
 	_trail.resize(SAMPLES)
-	_vault_times.resize(SAMPLES)
+	_pose_times.resize(SAMPLES)
 	_clips.resize(SAMPLES)
 	_clips.fill(&"Run")
 	gap = config.warning_distance
 	starting_gap = config.warning_distance
 	runner.get_node("Impact").penalty.connect(_on_penalty)
+	state_changed.connect(func(next: RunState) -> void: visual.under_pressure = next == RunState.WARNING)
 	var parkour := get_parent().get_node_or_null("Parkour")
 	if parkour:
 		parkour.activated.connect(_on_ability)
@@ -114,10 +114,11 @@ func _physics_process(delta: float) -> void:
 	_update_presence(delta)
 	_follow_trail()
 	_emit_gap()
-	var speed := maxf(0.0, runner.movement.speed * runner.forward_scale * runner.stumble_scale)
+	var speed := maxf(0.0, runner.running_speed * runner.forward_scale * runner.stumble_scale)
 	match _motion:
 		&"Sprint":
-			animator.speed_scale = speed * MOTION.get_animation(&"Sprint").length / 5.0
+			var cycle := animator.current_animation_position / visual.motion_library.get_animation(&"Sprint").length
+			animator.speed_scale = visual.stride_rate(speed, cycle, delta)
 		&"SlideEnter":
 			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_entry_seconds
 		&"SlideExit":
@@ -214,8 +215,8 @@ func _follow_trail() -> void:
 	# The vault clip includes its own vertical arc. Follow the visual origin
 	# and the retimed pose so the trailing character does not rise twice.
 	_trail[_write] = Vector3(point.x, visual.global_position.y, _distance)
-	if runner.vault:
-		_vault_times[_write] = visual.playback.get_current_play_position()
+	if runner.vault or visual.motion in [&"AirRollPrepare", &"GroundRoll"]:
+		_pose_times[_write] = visual.playback.get_current_play_position()
 	_clips[_write] = visual.motion
 	var reach := gap + .42
 	var trail_distance := _distance - reach
@@ -238,8 +239,8 @@ func _follow_trail() -> void:
 		# happened. Join the climb or crouch at its crossing pose.
 		if clip in [&"ClimbOverRecovery", &"CrouchRecovery"]:
 			animator.seek(.15, true)
-	if clip == &"speed_vault" and presence != Presence.CAPTURE:
-		animator.seek(_vault_times[_read], true)
+	if clip in [&"speed_vault", &"AirRollPrepare", &"GroundRoll"] and presence != Presence.CAPTURE:
+		animator.seek(_pose_times[_read], true)
 	# Stay off the runner's shoulder so both silhouettes remain readable.
 	var offset := lerpf(.36, .65, gap / maxf(.01, config.warning_distance))
 	sample = sample.lerp(point, 1.0 - smoothstep(0, .35, gap))

@@ -3,6 +3,7 @@ extends SceneTree
 
 const Raid = preload("res://modes/raid/raid_run.gd")
 const OUTPUT := "res://.godot/speed_vault/"
+const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
 const HURDLE := preload("res://world/obstacles/lane_hurdle.tscn")
 
 
@@ -30,7 +31,9 @@ func _run() -> void:
 		await physics_frame
 	var hurdle := HURDLE.instantiate() as StaticBody3D
 	game.add_child(hurdle)
-	hurdle.position.z = runner.position.z - 6.2
+	var zone := hurdle.get_node("PerfectJumpZone") as Zone
+	zone.set_pace(runner.difficulty_scale)
+	hurdle.position.z = runner.position.z - zone.position.z - runner.running_speed * 18.0 / Engine.physics_ticks_per_second
 	for tick in 18:
 		await physics_frame
 	runner.command(&"jump")

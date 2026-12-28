@@ -51,10 +51,16 @@ func _check_footwork() -> void:
 		game.runner.collision_mask = 1
 		await _ticks(offset)
 		var feet := [visual._skeleton.find_bone("Foot.L"), visual._skeleton.find_bone("Foot.R")]
+		var clock := visual.playback.get_current_play_position()
 		var previous := [visual._bone_pose(feet[0]).origin, visual._bone_pose(feet[1]).origin]
 		_check(controller.activate(1), "Dash from stride offset %d" % offset)
 		for tick in 52:
 			await physics_frame
+			var time := visual.playback.get_current_play_position()
+			var elapsed := fposmod(time - clock, visual.playback.get_current_length())
+			_check(absf(elapsed - visual.playback_rate / Engine.physics_ticks_per_second) < .001,
+				"Dash carries stride phase through every speed change")
+			clock = time
 			for i in feet.size():
 				var ankle := visual._bone_pose(feet[i]).origin
 				var last: Vector3 = previous[i]

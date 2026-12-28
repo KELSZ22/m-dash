@@ -36,7 +36,7 @@ func _begin() -> void:
 	retry = _retry_next
 	_retry_next = false
 	_configure_accessibility()
-	if chase.reduced_motion or game.course.chunks.is_empty():
+	if chase.reduced_motion or game.course.chunks.is_empty() or game.difficulty.start_distance > 0:
 		$"../StartRoof".queue_free()
 		$Controls.hide()
 		return
@@ -137,10 +137,11 @@ func _compose() -> void:
 	var distance := lerpf(radius, offset.z, behind)
 	var direction := Vector3(sin(angle), 0.0, -cos(angle))
 	global_position = point + direction * distance
+	global_position.x += offset.x * behind
 	global_position.y += lerpf(height, offset.y, behind)
 	var pitch := lerpf(atan2(aim - height, radius), chase.rotation.x, behind)
 	var lead := (.037 + .065 * rise - .14 * stride) * (1.0 - behind) if not retry else 0.0
-	rotation = Vector3(pitch, PI - angle - lead, 0)
+	rotation = Vector3(pitch, PI - angle - lead, chase.rotation.z * behind)
 	fov = lerpf(lens, chase.fov, behind)
 
 

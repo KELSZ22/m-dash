@@ -47,8 +47,9 @@ func _try_vault() -> void:
 	if active or not can_process() or not speed_vault or not speed_vault.available or vault_cooldown > 0.0:
 		return
 	var lane_x := player.lane * player.lane_width
+	var pace := player.difficulty_scale * player.forward_scale * player.stumble_scale
 	for zone: Zone in get_tree().get_nodes_in_group(&"perfect_jump_zones"):
-		if zone.get_world_3d() != player.get_world_3d() or not zone.contains(player.global_position, lane_x):
+		if zone.get_world_3d() != player.get_world_3d() or not zone.contains(player.global_position, lane_x, pace):
 			continue
 		if player.begin_vault(zone, speed_vault.duration):
 			vault_cooldown = speed_vault.cooldown * stance.cooldown
@@ -86,7 +87,8 @@ func can_activate(index: int) -> bool:
 	var ability := slots[index]
 	if not ability or energy < ability.energy_cost:
 		return false
-	if player.state == Player.State.SLIDING or player.state == Player.State.STOPPED:
+	if player.state in [Player.State.SLIDING, Player.State.STOPPED,
+			Player.State.AIR_ROLL_PREPARE, Player.State.GROUND_ROLL]:
 		return false
 	if ability.effect is Dash and not ability.effect.allow_airborne and player.state == Player.State.AIRBORNE:
 		return false
@@ -113,6 +115,7 @@ func activate(index: int) -> bool:
 	if not can_activate(index):
 		return false
 	active = slots[index]
+	player.flipping = active.animation_key == &"front_flip"
 	energy -= active.energy_cost
 	cooldowns[index] = active.cooldown * stance.cooldown
 	remaining = active.duration
@@ -140,6 +143,7 @@ func cancel() -> void:
 func _end(cancelled: bool) -> void:
 	var ability := active
 	active = null
+	player.flipping = false
 	_dash_index = -1
 	remaining = 0
 	ability.effect.finish(player)
@@ -154,7 +158,7 @@ func _on_state(state: Player.State) -> void:
 		cancel()
 	elif active and active.effect is Dash:
 		# Lane changes and landing retain the boost. Jump and slide take priority.
-		if state in [Player.State.AIRBORNE, Player.State.SLIDING]:
+		if state in [Player.State.AIRBORNE, Player.State.SLIDING, Player.State.AIR_ROLL_PREPARE]:
 			cancel()
 	elif active and active.airborne_only and state != Player.State.AIRBORNE:
 		cancel()

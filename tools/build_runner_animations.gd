@@ -93,8 +93,8 @@ func _tangent(keys: Array, i: int, channel: int) -> float:
 	return 0.0 if left * right <= 0.0 else 2.0 * left * right / (left + right)
 
 
-func _sample(keys: Array, phase: float) -> Array[float]:
-	var cyclic := keys == FOOT or keys == BODY or keys == ARM
+func _sample(keys: Array, phase: float, cyclic := false) -> Array[float]:
+	cyclic = cyclic or keys == FOOT or keys == BODY or keys == ARM
 	if cyclic:
 		phase *= CYCLE
 	# Non-cyclic stunt keys retain their authored ease-in and ease-out.
@@ -467,9 +467,9 @@ func _bake(name: StringName, seconds: float, loop: bool) -> void:
 	var sample_rate := 120.0
 	if name == &"FrontFlip":
 		sample_rate = 60.0
-	elif name in [&"SlideEnter", &"SlideExit"]:
+	elif name in [&"SlideEnter", &"SlideExit", &"GroundRoll"]:
 		sample_rate = 240.0
-	var frames := 128 if name in [&"Run", &"Sprint"] else ceili(seconds * sample_rate)
+	var frames := 128 if name in [&"Run", &"Sprint", &"DashSprint"] else ceili(seconds * sample_rate)
 	for i in range(1, skeleton.get_bone_count()):
 		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 		clip.track_set_path(track, NodePath("Athlete/Skeleton3D:" + skeleton.get_bone_name(i)))

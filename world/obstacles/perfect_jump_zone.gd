@@ -4,6 +4,7 @@ extends Node3D
 
 @export var vault_compatible := true
 @export var dimensions := Vector3(1.6, .6, 2.0)
+@onready var base_lead := position.z
 @onready var obstacle: StaticBody3D = get_parent()
 @onready var collision: CollisionShape3D = obstacle.get_node("Collision")
 
@@ -28,9 +29,18 @@ func live() -> bool:
 	return vault_compatible and is_visible_in_tree() and obstacle.collision_layer != 0 and not collision.disabled
 
 
-func contains(point: Vector3, lane_x: float) -> bool:
-	if not live():
+## Lead and depth are authored at base speed. Scaling local Z also keeps
+## the debug mesh and the physics sample in the same coordinate system.
+func set_pace(pace: float) -> void:
+	position.z = base_lead * pace
+	scale.z = pace
+
+
+func contains(point: Vector3, lane_x: float, pace: float) -> bool:
+	if not live() or pace <= 0.0:
 		return false
+	# Replace the spawn prediction with this jump's actual movement scale.
+	set_pace(pace)
 	var half_width := (collision.shape as BoxShape3D).size.x * .5
 	var offset := to_local(point).abs()
 	return absf(lane_x - collision.global_position.x) <= half_width and (

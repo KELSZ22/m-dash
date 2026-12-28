@@ -14,6 +14,7 @@ const Visual = preload("res://features/player/runner_animation.gd")
 @export var profile: Profile = preload("portrait_chase.tres")
 @export var reduced_motion := false
 var _visual: Visual
+var _tilt_pace := 0.0
 var _stride_phase := 0.0
 var _stride_weight := 0.0
 
@@ -93,8 +94,9 @@ func _ready() -> void:
 func reset_tracking() -> void:
 	_forward_velocity = _body.velocity.z if _body else 0.0
 	if _runner and _runner.state == Player.State.RUNNING:
-		_forward_velocity = -_runner.movement.speed * _runner.forward_scale
+		_forward_velocity = -_runner.running_speed * _runner.forward_scale
 	fov = profile.base_fov
+	_tilt_pace = 0.0
 	rotation_degrees = Vector3(-profile.downward_tilt, 0, 0)
 	_anchor = target.global_position
 	_ground_height = _anchor.y
@@ -131,11 +133,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		# Dampen speed changes, with velocity lead to avoid a permanent trailing
 		# gap at constant speed. The close camera stays close during a sprint.
-		var weight := _weight(profile.forward_response, delta)
 		var speed_z := _body.velocity.z if _body else travel.z / maxf(delta, .00001)
+		var fast := smoothstep(profile.maximum_fov_speed, 2.0 * profile.maximum_fov_speed, -speed_z)
+		var weight := _weight(profile.forward_response * (1.0 + fast), delta)
 		_forward_velocity = lerpf(_forward_velocity, speed_z, weight)
 		var lead := _forward_velocity * delta * (1.0 - weight) / maxf(weight, .00001)
 		_anchor.z = lerpf(_anchor.z, point.z + lead, weight)
+		# Limit forward overshoot on deceleration so the feet stay above the HUD.
+		_anchor.z = clampf(_anchor.z, point.z - .10, point.z + .28)
 	_update_warning_blend(delta)
 	# The catcher runs just to the left. Frame both shoulders during pursuit.
 	var lateral := lerpf(point.x * profile.horizontal_tracking, point.x - .14, _warning_blend)
@@ -143,15 +148,18 @@ func _physics_process(delta: float) -> void:
 		_weight(profile.horizontal_response, delta))
 	# Keep the trailing palm inside a narrow portrait frame under beams.
 	# Ease the lateral limit in during the drop and out as the runner rises.
-	var sliding := _runner != null and _runner.body_height() < 1.1
+	var sliding := _runner != null and (_runner.body_height() < 1.1 or _visual.motion == &"SlideExit")
 	_slide_framing = lerpf(_slide_framing, 1.0 if sliding else 0.0, _weight(profile.horizontal_response, delta))
 	var limit := lerpf(profile.maximum_lateral_offset, minf(.145, profile.maximum_lateral_offset), _slide_framing)
 	_anchor.x = clampf(_anchor.x, point.x - limit, point.x + limit)
 	_update_ground(point)
-	var height := profile.camera_height + catcher_config.camera_warning_height_offset * _warning_blend
+	# The baseline changes slowly. Do not pitch the horizon for Dash or hits.
+	var pace := smoothstep(profile.cruising_speed, profile.maximum_fov_speed, _runner.running_speed) if _runner else 0.0
+	var height := profile.camera_height + profile.fast_height * pace + catcher_config.camera_warning_height_offset * _warning_blend
 	if not reduced_motion:
 		height -= profile.slide_drop * _slide_framing
 	var distance := profile.camera_distance + catcher_config.camera_warning_distance_offset * _warning_blend
+	distance += .15 * _slide_framing
 	var jump := clampf((point.y - _ground_height) * profile.jump_tracking, 0.0, profile.maximum_jump_rise)
 	_anchor.y = lerpf(_anchor.y, _ground_height + height + jump,
 		_weight(profile.vertical_response, delta))
@@ -161,12 +169,17 @@ func _physics_process(delta: float) -> void:
 		momentum = 0.0
 	var warning_fov := 0.0 if reduced_motion else catcher_config.camera_warning_fov_offset * _warning_blend
 	fov = lerpf(fov, profile.base_fov + momentum * profile.speed_fov_increase + warning_fov, _weight(profile.fov_response, delta))
-	var tilt := profile.downward_tilt + profile.warning_tilt * _warning_blend
+	# Keep pitch in step with the smoothed chase height when pace changes.
+	_tilt_pace = lerpf(_tilt_pace, pace, _weight(profile.vertical_response, delta))
+	var tilt := profile.downward_tilt + profile.fast_tilt * _tilt_pace + profile.warning_tilt * _warning_blend
 	rotation_degrees = Vector3(-tilt, 0, 0)
 	var goal := _anchor + Vector3.BACK * distance
 	_hit_phase = minf(1.0, _hit_phase + delta / impact_seconds)
 	if not reduced_motion:
-		goal.y += _stride_offset(delta)
+		var stride := _stride_offset(delta, momentum)
+		goal.x += stride.x
+		goal.y += stride.y
+		rotation.z = stride.z
 		goal.y -= _hit_strength * smoothstep(0, .25, _hit_phase) * (1.0 - smoothstep(.25, 1, _hit_phase))
 	_dip_phase = minf(1.0, _dip_phase + delta / landing_duration)
 	if not reduced_motion:
@@ -180,10 +193,16 @@ func _physics_process(delta: float) -> void:
 	if fraction < .98:
 		lower_for_clearance = _clear_fraction(pivot, low_goal) > fraction + .05
 	if _body and obstruction_lookahead > 0.0:
-		var anticipation := Vector3(0, 0, _body.velocity.z * obstruction_lookahead)
+		var anticipation := Vector3(0, 0, maxf(-5.0, _body.velocity.z * obstruction_lookahead))
 		var future_fraction := _clear_fraction(pivot + anticipation, goal + anticipation)
 		if future_fraction < .98:
 			lower_for_clearance = lower_for_clearance or _clear_fraction(pivot + anticipation, low_goal + anticipation) > future_fraction + .05
+		# Bridge the gap between the predictive and current sweeps so the
+		# camera stays under the same beam until the lens has passed it.
+		if not lower_for_clearance and _clearance_drop > .01:
+			var mid := anticipation * .5
+			var midway := _clear_fraction(pivot + mid, goal + mid)
+			lower_for_clearance = midway < .98 and _clear_fraction(pivot + mid, low_goal + mid) > midway + .05
 	# Anticipate a beam before the camera reaches it. Lowering is only used if
 	# that path has more clearance, not simply because the player is sliding.
 	var desired_drop := maxf(0.0, goal.y - low_goal.y) if lower_for_clearance else 0.0
@@ -201,15 +220,22 @@ func _physics_process(delta: float) -> void:
 	global_position = resolved
 
 
-func _stride_offset(delta: float) -> float:
-	if not _visual:
-		return 0.0
-	var running := _visual.motion == &"Run" or _visual.motion == &"Sprint"
+# Sway once per cycle, rise twice. Fade independently of the follow anchor
+# so a landing, vault or lane change cannot feed roll back into tracking.
+func _stride_offset(delta: float, momentum: float) -> Vector3:
+	if not _visual or (profile.stride_bob == 0 and profile.stride_sway == 0 and profile.stride_roll_degrees == 0):
+		return Vector3.ZERO
+	var running := _visual.is_striding() and _runner.is_on_floor()
 	_stride_weight = lerpf(_stride_weight, float(running), _weight(12.0, delta))
 	if running:
 		var length := _visual.playback.get_current_length()
 		_stride_phase = _visual.playback.get_current_play_position() / maxf(.001, length)
-	return -sin(_stride_phase * TAU * 2.0) * profile.stride_bob * _stride_weight
+	var angle := _stride_phase * TAU
+	# Dampen high-frequency steps during a boost. The lens already responds to speed.
+	var drive := _stride_weight * (1.0 - .32 * momentum)
+	var sway := cos(angle - .65) * drive
+	return Vector3(profile.stride_sway * sway, -sin(2.0 * angle) * profile.stride_bob * drive,
+		deg_to_rad(profile.stride_roll_degrees) * sway)
 
 
 func _on_bypass(body: PhysicsBody3D) -> void:
@@ -278,7 +304,9 @@ func _frame_height(height: float, distance: float, point: Vector3) -> float:
 	var depth := maxf(.5, distance - lerpf(.25, .88, _slide_framing))
 	var height_limit := profile.character_height
 	if _runner:
-		height_limit = minf(height_limit, _runner.body_height())
+		# The collider stands instantly, but the head rises over SlideExit.
+		var low := (_runner.sliding.shape as BoxShape3D).size.y
+		height_limit = minf(lerpf(height_limit, low, _slide_framing), _runner.body_height())
 	var minimum := point.y + height_limit - depth * tan(top_angle + rotation.x)
 	var maximum := point.y + depth * tan(bottom_angle - rotation.x)
 	return clampf(height, minimum, maxf(minimum, maximum))

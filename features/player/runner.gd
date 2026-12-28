@@ -3,7 +3,8 @@ extends CharacterBody3D
 
 const Config = preload("movement_config.gd")
 const Vault = preload("res://features/parkour/vault_motion.gd")
-enum State { RUNNING, AIRBORNE, SLIDING, STOPPED, RECOVERING, PERFECT_JUMP_DETECTED, SPEED_VAULT }
+enum State { RUNNING, AIRBORNE, SLIDING, STOPPED, RECOVERING, PERFECT_JUMP_DETECTED, SPEED_VAULT,
+	AIR_ROLL_PREPARE, GROUND_ROLL }
 const NO_LANE := 99
 
 signal jump_requested
@@ -17,8 +18,13 @@ signal state_changed(state: State)
 @export var movement: Config
 @export var lane_width: float = 2.5
 var reacting := false
+var flipping := false
 var stumble_scale: float = 1.0
 var forward_scale: float = 1.0
+var difficulty_scale := 1.0
+var running_speed: float:
+	get:
+		return movement.speed * difficulty_scale
 ## Set by the obstacle recovery controller. Metres per second in world axes.
 ## A NAN vertical component leaves gravity in charge.
 var guided := false
@@ -31,8 +37,15 @@ var _passed: Array[PhysicsBody3D] = []
 var lane: int = 0
 var state: State = State.RUNNING
 var _remaining: float = 0.0
+# The skinned roll fits the slide box throughout this interval.
+const TUCK_START := .17
+const TUCK_END := .64
+var _roll_phase := 0.0
+var _roll_probe := PhysicsShapeQueryParameters3D.new()
+var _low_query := PhysicsShapeQueryParameters3D.new()
 var vault: Vault
 var _fresh_jump := false
+var _slide_jump_left := 0.0
 var _action: StringName
 var _clearance_query := PhysicsShapeQueryParameters3D.new()
 
@@ -50,6 +63,10 @@ func _ready() -> void:
 		box.size.x = maxf(box.size.x, low.size.x)
 		box.size.z = maxf(box.size.z, low.size.z)
 	_clearance_query.exclude = [get_rid()]
+	_roll_probe.shape = BoxShape3D.new()
+	_roll_probe.exclude = [get_rid()]
+	_low_query.shape = sliding.shape
+	_low_query.exclude = [get_rid()]
 
 
 func command(action: StringName) -> void:
@@ -65,7 +82,12 @@ func command(action: StringName) -> void:
 		&"move_right":
 			lane = mini(1, lane + 1)
 		&"jump", &"slide":
-			if state == State.RUNNING and not reacting:
+			if action == &"slide" and state == State.AIRBORNE and not reacting and not flipping:
+				# Cut ascent immediately. Gravity and move_and_slide still resolve touchdown.
+				_roll_phase = 0.0
+				velocity.y = minf(velocity.y, -movement.roll_descent_speed)
+				_set_state(State.AIR_ROLL_PREPARE)
+			elif not reacting and (state == State.RUNNING or (state == State.SLIDING and action == &"jump")):
 				_action = action
 				_fresh_jump = action == &"jump"
 
@@ -74,7 +96,7 @@ func begin_vault(zone: Vault.Zone, seconds: float) -> bool:
 	if state != State.RUNNING or not _fresh_jump or reacting or guided or not is_on_floor():
 		return false
 	var path := Vault.new()
-	if not path.start(zone, global_position, movement.speed * forward_scale * stumble_scale, half_depth(), seconds):
+	if not path.start(zone, global_position, running_speed * forward_scale * stumble_scale, half_depth(), seconds):
 		return false
 	vault = path
 	_set_state(State.PERFECT_JUMP_DETECTED)
@@ -102,13 +124,29 @@ func _lane_velocity(delta: float) -> float:
 func _physics_process(delta: float) -> void:
 	if state == State.STOPPED:
 		return
-	if state == State.SLIDING:
+	if state in [State.AIR_ROLL_PREPARE, State.GROUND_ROLL]:
+		_advance_roll(delta)
+	elif state == State.SLIDING:
 		_remaining -= delta
 		if not is_on_floor():
 			_set_state(State.AIRBORNE)
-		elif _remaining <= 0 and can_stand():
-			_set_state(State.RUNNING)
-	elif state == State.RUNNING and is_on_floor():
+		else:
+			# Honour a live buffer on the clearance tick before the timer expires.
+			var jump := not reacting and not guided and (_action == &"jump" or _slide_jump_left > 0.0)
+			if (_remaining <= 0.0 or jump) and can_stand():
+				_set_state(State.RUNNING)
+				if jump:
+					# Only the original input tick retains _fresh_jump for vault timing.
+					_action = &"jump"
+			elif jump:
+				if _action == &"jump":
+					_slide_jump_left = movement.slide_jump_buffer_seconds
+				else:
+					_slide_jump_left = maxf(0.0, _slide_jump_left - delta)
+			else:
+				_slide_jump_left = maxf(0.0, _slide_jump_left - delta)
+	# Consume a slide cancel immediately with the normal standing collider.
+	if state == State.RUNNING and is_on_floor():
 		if _action == &"jump":
 			if _fresh_jump and not reacting and not guided:
 				jump_requested.emit()
@@ -121,7 +159,7 @@ func _physics_process(delta: float) -> void:
 	_action = &""
 	_fresh_jump = false
 	velocity.x = guide.x if guided else _lane_velocity(delta)
-	velocity.z = -movement.speed * forward_scale * stumble_scale
+	velocity.z = -running_speed * forward_scale * stumble_scale
 	if guided:
 		velocity.z = guide.z
 		# Keep the newest command alive for the whole recovery, including impact.
@@ -152,6 +190,11 @@ func _physics_process(delta: float) -> void:
 				_set_state(State.AIRBORNE)
 			hazard_contact.emit(body)
 			if not _passed.has(body):
+				# Restore the ordinary impact category before recovery takes over.
+				if state == State.AIR_ROLL_PREPARE:
+					_set_state(State.AIRBORNE)
+				elif state == State.GROUND_ROLL:
+					_set_state(State.RUNNING)
 				unprotected_hit.emit(body, hit.get_normal())
 	if vault:
 		vault.check_pass(global_position)
@@ -161,20 +204,83 @@ func _physics_process(delta: float) -> void:
 			if success:
 				vault_completed.emit()
 		return
-	# A removed hurdle top is not a landing surface.
-	var grounded := is_on_floor()
-	if grounded and state == State.AIRBORNE:
-		grounded = false
+	if state in [State.AIRBORNE, State.AIR_ROLL_PREPARE] and is_on_floor():
+		# A bypassed or removed hazard top cannot start a landing.
 		for index in get_slide_collision_count():
 			var contact := get_slide_collision(index)
-			if contact.get_normal().y > .7 and not _passed.has(contact.get_collider()):
-				grounded = true
-				break
-	if state == State.AIRBORNE and grounded:
-		_set_state(State.RUNNING)
-		landed.emit(impact_speed)
-	elif state == State.RUNNING and not is_on_floor():
+			var surface := contact.get_collider()
+			if contact.get_normal().y <= .7 or _passed.has(surface):
+				continue
+			if state == State.AIR_ROLL_PREPARE and not reacting and not guided and not surface.is_in_group(&"hazard"):
+				_set_state(State.GROUND_ROLL)
+			else:
+				_set_state(State.RUNNING)
+			landed.emit(impact_speed)
+			break
+	elif state in [State.RUNNING, State.GROUND_ROLL] and not is_on_floor():
 		_set_state(State.AIRBORNE)
+
+
+func roll_progress() -> float:
+	return _roll_phase
+
+
+func _advance_roll(delta: float) -> void:
+	# A single clock across touchdown. Travel comes exclusively from move_and_slide.
+	var step := delta / movement.roll_seconds
+	if _roll_phase >= TUCK_START and _roll_phase < TUCK_END:
+		var span := TUCK_END - TUCK_START
+		var speed := maxf(.01, -velocity.z)
+		# Bound cadence at Extreme and leave enough samples for one turn at 30 FPS.
+		var duration := clampf(movement.roll_metres / speed, .14, movement.roll_seconds * span)
+		step = delta * span / duration
+		if not sliding.disabled:
+			var remaining := TUCK_END - _roll_phase
+			var travel := speed * delta
+			var room := _roll_clearance_distance(remaining * travel / step)
+			if room > 0:
+				step = minf(step, remaining * travel / (room + travel))
+			if step >= remaining and not can_stand():
+				step = remaining * .5
+	_roll_phase = minf(1.0, _roll_phase + step)
+	if _roll_phase >= TUCK_START and _roll_phase < TUCK_END and sliding.disabled:
+		# The slide box is longer. Expanding inside a wall would cause depenetration.
+		_low_query.transform = sliding.global_transform
+		_low_query.transform.origin.y += .001
+		_low_query.collision_mask = collision_mask
+		if get_world_3d().direct_space_state.intersect_shape(_low_query, 1).is_empty():
+			standing.disabled = true
+			sliding.disabled = false
+	elif _roll_phase >= TUCK_END and not sliding.disabled:
+		sliding.disabled = true
+		standing.disabled = false
+	if _roll_phase >= 1.0 and state == State.GROUND_ROLL:
+		_set_state(State.RUNNING)
+
+
+## Look only across the remaining low arc. Pace the turn to clear the back
+## edge of a beam, including the trailing shoulder, before unfolding.
+func _roll_clearance_distance(ahead: float) -> float:
+	var low := (sliding.shape as BoxShape3D).size
+	var high := (standing.shape as BoxShape3D).size
+	var box := _roll_probe.shape as BoxShape3D
+	box.size = Vector3(low.x, high.y - low.y, low.z + ahead)
+	_roll_probe.transform = global_transform.translated(Vector3(0, (low.y + high.y) * .5, -ahead * .5))
+	_roll_probe.collision_mask = collision_mask
+	var distance := 0.0
+	for hit in get_world_3d().direct_space_state.intersect_shape(_roll_probe, 4):
+		var body := hit.collider as CollisionObject3D
+		if not body or _passed.has(body):
+			continue
+		var owner := body.shape_find_owner(hit.shape)
+		var shape := body.shape_owner_get_owner(owner) as CollisionShape3D
+		if not shape or not shape.shape is BoxShape3D:
+			continue
+		var size := (shape.shape as BoxShape3D).size
+		var bounds := shape.global_transform * AABB(-size * .5, size)
+		if bounds.position.y >= global_position.y + low.y:
+			distance = maxf(distance, global_position.z + low.z * .5 - bounds.position.z)
+	return distance
 
 
 func interrupt_slide(seconds: float) -> void:
@@ -263,9 +369,10 @@ func _set_state(next: State) -> void:
 	if state == next:
 		return
 	state = next
+	_slide_jump_left = 0.0
 	if state not in [State.PERFECT_JUMP_DETECTED, State.SPEED_VAULT]:
 		vault = null
-	if state != State.STOPPED:
+	if state not in [State.STOPPED, State.GROUND_ROLL]:
 		standing.disabled = state in [State.SLIDING, State.RECOVERING]
 		sliding.disabled = state != State.SLIDING
 		recovering.disabled = state != State.RECOVERING

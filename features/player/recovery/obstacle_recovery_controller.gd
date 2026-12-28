@@ -161,7 +161,7 @@ func start(next: Plan, speed_multiplier: float) -> void:
 	_elapsed = 0.0
 	_start = runner.global_position
 	_floor = _floor_height()
-	_speed = runner.movement.speed * speed_multiplier
+	_speed = runner.running_speed * speed_multiplier
 	# Keep the current collision shape through impact so a failed slide still
 	# reads as a standing hit, then compress or climb after recoil.
 	runner.begin_guided(0.0)

@@ -66,6 +66,7 @@ func restore(defaults: Array[Ability]) -> void:
 		slots.assign(defaults)
 	var data := Store.read(path)
 	records.restore(data.get("style_leaders", []))
+	records.restore_run(data.get("last_run"))
 	if not data.get("owned") is Array or not data.get("slots") is Array:
 		return
 	if not data.get("equipped") is String or not data.get("selected") is String:
@@ -121,7 +122,8 @@ func _write(equipped: StringName, choices: Array[Ability], owned: Array[StringNa
 		abilities.append(added)
 	var ok := Store.write(path, {"owned": owned, "selected": stances.selected.id,
 			"equipped": equipped, "slots": ids, "coins": wallet.coins - price,
-			"xp": wallet.xp, "abilities": abilities, "style_leaders": records.leaders})
+			"xp": wallet.xp, "abilities": abilities, "style_leaders": records.leaders,
+			"last_run": records.serialized_run()})
 	if ok:
 		records.dirty = false
 		wallet.dirty = false

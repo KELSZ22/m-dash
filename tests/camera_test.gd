@@ -39,7 +39,7 @@ func _frames(count: int) -> void:
 		tick += 1
 		if sampling and tick % 4 == 0:
 			_check_framing()
-		_check(absf(camera.rotation.z) < .00001 and absf(camera.rotation.y) < .00001,
+		_check(absf(camera.rotation_degrees.z) <= .75 and absf(camera.rotation.y) < .00001,
 			"Stable horizon in " + label)
 		_check(camera.projection == Camera3D.PROJECTION_PERSPECTIVE, "Perspective projection")
 
@@ -173,6 +173,29 @@ func _run() -> void:
 		print("Framing checks completed at ", aspect)
 	print("Sampled running height as a fraction of the viewport: ", run_height)
 	_check(run_height.x > .32 and run_height.y < .46, "Close portrait framing")
+	label = "steady chase"
+	player.command(&"move_left")
+	for scale: float in [1.0, 2.5]:
+		player.difficulty_scale = scale
+		await _frames(90)
+		var low := Vector3(INF, INF, INF)
+		var high := -low
+		for frame in 60:
+			await _frames(1)
+			var sample := Vector3(camera.position.x, camera.position.y, camera.rotation_degrees.z)
+			low = low.min(sample)
+			high = high.max(sample)
+		print("Camera peak-to-peak at ", player.running_speed, " m/s (x, y, roll degrees): ", high - low)
+		_check((high - low).length() < .001, "No footfall wobble at %.1f m/s" % player.running_speed)
+	player.difficulty_scale = 1.0
+	await _frames(90)
+	var still := Vector3(player.position.x, camera.profile.camera_height, player.position.z + camera.profile.camera_distance)
+	camera.reduced_motion = true
+	await _frames(2)
+	_check(absf(camera.position.y - still.y) < .001 and absf(camera.position.x - still.x) < .001
+		and is_zero_approx(camera.rotation.z), "Reduced motion disables stride offsets")
+	camera.reduced_motion = false
+	await _frames(5)
 	# Verify origin rebasing without changing the camera/target relative shot.
 	label = "rebase"
 	var before := camera.global_position - player.global_position

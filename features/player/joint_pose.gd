@@ -42,6 +42,9 @@ func apply(motion: StringName, phase: float, delta: float) -> void:
 		match motion:
 			&"Run", &"Sprint":
 				grip = .76 + .07 * sin(TAU * phase + PI * side)
+			&"AirRollPrepare", &"GroundRoll":
+				grip = .06 + .57 * smoothstep(.14, .36, phase) * (1.0 - smoothstep(.58, .78, phase))
+				grip += .70 * smoothstep(.84, 1.0, phase)
 			&"speed_vault":
 				var open := smoothstep(.18, .40, phase) * (1.0 - smoothstep(.57, .81, phase))
 				grip = lerpf(.78, .0 if side == 1 else .26, open)

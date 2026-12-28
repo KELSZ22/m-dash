@@ -1,6 +1,8 @@
 extends Node3D
 
+const ROW_OFFSET := 4.0
 const Planner = preload("route_planner.gd")
+const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
 const Profile = preload("course_profile.gd")
 const COIN = preload("res://world/collectibles/coin.tscn")
 const HAZARDS := [preload("res://world/obstacles/wall.tscn"),
@@ -42,7 +44,10 @@ func populate(plan: Planner.Row) -> void:
 		var kind := row.hazards[index]
 		if kind >= 0:
 			var obstacle := hazards[2 * kind + slot]
-			obstacle.position = Vector3((index - 1) * Profile.SPACING, 0, -4)
+			obstacle.position = Vector3((index - 1) * Profile.SPACING, 0, -ROW_OFFSET)
+			if kind == 1:
+				var zone := obstacle.get_node("PerfectJumpZone") as Zone
+				zone.set_pace(row.pace)
 			obstacle.collision_layer = 2
 			obstacle.show()
 			slot += 1

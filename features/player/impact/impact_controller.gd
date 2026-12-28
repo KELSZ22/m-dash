@@ -113,7 +113,7 @@ func _physics_process(delta: float) -> void:
 			clip = recovery.clip
 		var loss := 1.0 - (before + runner.stumble_scale) * .5
 		if loss > .00001:
-			lost_ground.emit(runner.movement.speed * runner.forward_scale * loss * delta)
+			lost_ground.emit(runner.running_speed * runner.forward_scale * loss * delta)
 		return
 	var restore := profile.recovery_seconds
 	if profile is Recovery.Definition:
@@ -128,4 +128,4 @@ func _physics_process(delta: float) -> void:
 				_finish()
 	var loss := 1.0 - (before + runner.stumble_scale) * .5
 	if loss > .00001:
-		lost_ground.emit(runner.movement.speed * runner.forward_scale * loss * delta)
+		lost_ground.emit(runner.running_speed * runner.forward_scale * loss * delta)

@@ -9,15 +9,43 @@ var loadout := Loadout.new(save_path)
 const Player = preload("res://features/player/runner.gd")
 const Stream = preload("res://world/chunks/course_stream.gd")
 const REBASE := 1000.0
+const Director = preload("res://features/difficulty/difficulty_director.gd")
+@export var difficulty_config: Director.Config = Director.DEFAULT
+var difficulty: Director
+var preview_distance := 0.0
 
 var _capturing := false
 var coins: int = 0
 var distance_offset: float = 0.0
+var _displayed_metres := -1
+@onready var _distance_label: Label = $Overlay/Distance
 @onready var runner: Player = $Runner
 @onready var course: Stream = $Course
 
 
 func _ready() -> void:
+	# Sample after movement and before the camera, including the rebase tick.
+	process_physics_priority = runner.process_physics_priority + 1
+	var start := 0.0
+	var debug := false
+	if OS.is_debug_build():
+		start = maxf(0.0, preview_distance)
+		for arg in OS.get_cmdline_user_args():
+			if arg == "--difficulty-debug":
+				debug = true
+			if arg.begins_with("--difficulty-at="):
+				start = clampf(arg.get_slice("=", 1).to_float(), 0, 1000000)
+				debug = true
+	difficulty = Director.new(runner.movement, difficulty_config, start)
+	_update_distance()
+	runner.difficulty_scale = difficulty.speed / runner.movement.speed
+	if start > 0:
+		loadout.path = "" # Simulated runs cannot update the player's records.
+	if debug:
+		var overlay := preload("res://features/difficulty/difficulty_overlay.gd").new()
+		overlay.director = difficulty
+		overlay.player = runner
+		$Overlay.add_child(overlay)
 	loadout.restore($Parkour.slots)
 	$Parkour.score.changed.connect(loadout.records.update)
 	if not loadout.apply($Parkour):
@@ -42,14 +70,18 @@ func _ready() -> void:
 	$Runner/Visual.capture_finished.connect(_finish_capture)
 	_show_gap($Catcher.gap)
 	course.coin_collected.connect(_on_coin)
-	if not course.start(runner.movement, runner.lane_width):
+	if not course.start(runner.movement, runner.lane_width, difficulty, runner):
 		push_error("Invalid rooftop profile or runner spacing")
 		runner.stop()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if runner.state == Player.State.STOPPED:
 		return
+	if runner.position.z <= 0.0 or distance_offset > 0.0:
+		difficulty.advance(distance_offset - runner.position.z, -runner.get_real_velocity().z, delta)
+		_update_distance()
+		runner.difficulty_scale = difficulty.speed / runner.movement.speed
 	course.advance(runner.position.z)
 	if runner.position.z <= -REBASE:
 		distance_offset += REBASE
@@ -57,6 +89,13 @@ func _physics_process(_delta: float) -> void:
 		runner.position.z += REBASE
 		$Catcher.position.z += REBASE
 		$FollowCamera.position.z += REBASE
+
+
+func _update_distance() -> void:
+	var metres := floori(difficulty.distance)
+	if metres != _displayed_metres:
+		_displayed_metres = metres
+		_distance_label.text = "%d m" % metres
 
 
 func _show_gap(gap: float) -> void:
@@ -98,6 +137,9 @@ func _balance() -> void:
 
 
 func _checkpoint() -> bool:
+	if difficulty and difficulty.elapsed > 0 and not loadout.path.is_empty():
+		loadout.records.last_run = difficulty.stats($Parkour.score.points, course.course_seed)
+		loadout.records.dirty = true
 	if loadout.path.is_empty() or loadout.flush():
 		return true
 	$Overlay/Coins.text = "Coins %d (unsaved)" % loadout.wallet.coins
@@ -111,7 +153,7 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	if not loadout.path.is_empty():
-		loadout.flush()
+		_checkpoint()
 
 
 func _capture() -> void:

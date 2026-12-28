@@ -5,6 +5,11 @@ extends Resource
 @export_range(1, 20) var lane_speed: float = 12.0
 @export_range(1, 20) var jump_speed: float = 10.0
 @export_range(1, 60) var gravity: float = 26.0
+@export_range(6.0, 24.0) var roll_descent_speed := 14.0
+## Nominal swipe-to-stride duration and travel budget for the tucked part.
+@export_range(.32, .60) var roll_seconds: float = .38
+@export_range(1.2, 3.0) var roll_metres := 1.8
+@export_range(0.0, .40) var slide_jump_buffer_seconds := .32
 @export_range(0.1, 2.0) var slide_seconds: float = 0.75
 @export_range(0.04, 0.3) var slide_entry_seconds: float = 0.22
 @export_range(0.04, 0.3) var slide_recovery_seconds: float = 0.26

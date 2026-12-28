@@ -89,7 +89,7 @@ func _check_clips(visual: Visual) -> void:
 			skeleton.get_bone_rest(i).is_equal_approx(original.get_bone_rest(i)), "Preserve base joint %d" % i)
 	base.free()
 	_check_joint_motion(visual, skeleton)
-	for name in visual.STATES + visual.DASH_LIBRARY.get_animation_list() + [&"Tag"]:
+	for name in visual.STATES + [&"Sprint", &"DashSprint", &"Tag"]:
 		var clip := visual.motion_library.get_animation(name)
 		_check(clip != null, "Missing state clip " + name)
 		var minimum := INF
@@ -104,8 +104,8 @@ func _check_clips(visual: Visual) -> void:
 					_check(absf(first.dot(last)) > .99999, "Rotation seam " + name)
 				else:
 					_check(first.distance_to(last) < .0001, "Position seam " + name)
-		var samples := 256 if name in [&"Run", &"Sprint"] else 20
-		if name.begins_with("Dash") or name.begins_with("Slide"):
+		var samples := 256 if name in visual.STRIDES else 20
+		if name.begins_with("Slide"):
 			samples = 64
 		for frame in range(samples + 1):
 			_apply(clip, skeleton, clip.length * frame / float(samples))
@@ -114,6 +114,8 @@ func _check_clips(visual: Visual) -> void:
 			maximum = maxf(maximum, bounds.y)
 		print(name, " skinned vertex height range: ", minimum, " to ", maximum)
 		_check(minimum >= (0.0 if samples >= 64 else -.005), "Ground clipping " + name)
+		if name in visual.STRIDES:
+			_check(minimum < .002, "Grounded foot contact " + name)
 		if name == &"SlideSustain":
 			_check(clip.loop_mode == Animation.LOOP_LINEAR, "Sustain must loop")
 			var pelvis := skeleton.find_bone("Pelvis")
@@ -132,26 +134,27 @@ func _check_clips(visual: Visual) -> void:
 				"Weight shifts during sustain")
 		if name in [&"SlideSustain", &"HitSlide"]:
 			_check(maximum <= 1.02, "Slide fits low collider")
-	var clip := visual.motion_library.get_animation(&"Run")
-	var start := Vector3.ZERO
-	var drift := 0.0
-	var lift := 0.0
-	for frame in 128:
-		_apply(clip, skeleton, frame * clip.length / 128.0)
-		var ankle := _global_pose(skeleton, skeleton.find_bone("Foot.R")).origin
-		if frame == 0:
-			start = ankle
-		if frame <= 16:
-			drift = maxf(drift, absf(ankle.z + visual.stride_metres * frame / 128.0 - start.z))
-			_check(absf(ankle.y - .119) < .016, "Foot contact height")
-		if frame == 0 or frame == 64:
-			var other := _global_pose(skeleton, skeleton.find_bone("Foot.L")).origin
-			var wrist := _global_pose(skeleton, skeleton.find_bone("Hand.R")).origin
-			var opposite := _global_pose(skeleton, skeleton.find_bone("Hand.L")).origin
-			_check((ankle.z - other.z) * (wrist.z - opposite.z) < 0.0, "Arm/leg opposition")
-		lift = maxf(lift, ankle.y - start.y)
-	print("Run stance drift: ", drift, " m; ankle lift: ", lift, " m")
-	_check(drift < .005 and lift > .3, "Planted foot and knee recovery")
+	for name in visual.STRIDES:
+		var clip := visual.motion_library.get_animation(name)
+		var start := Vector3.ZERO
+		var drift := 0.0
+		var lift := 0.0
+		for frame in 128:
+			_apply(clip, skeleton, frame * clip.length / 128.0)
+			var ankle := _global_pose(skeleton, skeleton.find_bone("Foot.L")).origin
+			if frame == 0:
+				start = ankle
+			if frame <= 16:
+				drift = maxf(drift, absf(ankle.z + visual.stride_metres * frame / 128.0 - start.z))
+				_check(absf(ankle.y - .120) < .016, "Foot contact height")
+			if frame == 0 or frame == 64:
+				var other := _global_pose(skeleton, skeleton.find_bone("Foot.R")).origin
+				var wrist := _global_pose(skeleton, skeleton.find_bone("Hand.L")).origin
+				var opposite := _global_pose(skeleton, skeleton.find_bone("Hand.R")).origin
+				_check((ankle.z - other.z) * (wrist.z - opposite.z) < 0.0, "Arm/leg opposition")
+			lift = maxf(lift, ankle.y - start.y)
+		print(name, " stance drift in metres ", drift, " and ankle lift ", lift)
+		_check(drift < .005 and lift > .3, "Planted foot and knee recovery")
 	_check_posture(visual, skeleton)
 	visual.playback.start(&"Run")
 	visual.tree.advance(0.0)
@@ -161,10 +164,16 @@ func _forward_lean(direction: Vector3) -> float:
 	return rad_to_deg(atan2(direction.z, direction.y))
 
 
+func _live_lean(visual: Visual, skeleton: Skeleton3D) -> float:
+	var hips := _global_pose(skeleton, skeleton.find_bone("Pelvis")).origin
+	var neck := _global_pose(skeleton, skeleton.find_bone("Neck")).origin
+	return _forward_lean(neck - hips)
+
+
 func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
-	for name in [&"Run", &"Sprint"]:
+	for name in visual.STRIDES:
 		var clip := visual.motion_library.get_animation(name)
-		_check(is_equal_approx(clip.length, 32.0 / 30.0), "32-frame source timing")
+		_check(is_equal_approx(clip.length, .48), "Eight sprint poses in 480 ms")
 		var lean_range := Vector2(INF, -INF)
 		var head_range := Vector2(INF, -INF)
 		for frame in 32:
@@ -173,8 +182,8 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 			var neck := _global_pose(skeleton, skeleton.find_bone("Neck"))
 			var head := _global_pose(skeleton, skeleton.find_bone("Head"))
 			if frame % 4 == 0:
-				var support := ".R" if frame < 16 else ".L"
-				var swing := ".L" if frame < 16 else ".R"
+				var support := ".L" if frame < 16 else ".R"
+				var swing := ".R" if frame < 16 else ".L"
 				var foot := _global_pose(skeleton, skeleton.find_bone("Foot" + support)).origin
 				var heel := _global_pose(skeleton, skeleton.find_bone("Foot" + swing)).origin
 				var knee := _global_pose(skeleton, skeleton.find_bone("Shin" + swing)).origin
@@ -190,7 +199,7 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 			var head_pitch := _forward_lean(head.basis.y)
 			head_range.x = minf(head_range.x, head_pitch)
 			head_range.y = maxf(head_range.y, head_pitch)
-			_check(_forward_lean(hips.basis.y) >= 7.0 and _forward_lean(hips.basis.y) <= 11.0,
+			_check(_forward_lean(hips.basis.y) >= 7.0 and _forward_lean(hips.basis.y) <= 11.5,
 				"Subtle forward hip tilt " + name)
 			for side in [".L", ".R"]:
 				var hip := _global_pose(skeleton, skeleton.find_bone("Thigh" + side)).origin
@@ -207,13 +216,14 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 				var elbow := _global_pose(skeleton, skeleton.find_bone("Forearm" + side)).origin
 				var wrist := _global_pose(skeleton, skeleton.find_bone("Hand" + side)).origin
 				var hand_axis := _global_pose(skeleton, skeleton.find_bone("Hand" + side)).basis.y
-				if (side == ".L" and frame == 28) or (side == ".R" and frame == 12):
+				if (side == ".L" and frame == 12) or (side == ".R" and frame == 28):
 					_check(hand_axis.y > .55 and hand_axis.x * (1 if side == ".L" else -1) < -.2,
 						"Lead hand rises inward " + name)
 				var flexion := rad_to_deg((elbow - shoulder).angle_to(wrist - elbow))
 				_check(flexion >= 78.0 and flexion <= 112.0, "Athletic elbow flexion " + name)
-		var minimum := 15.0 if name == &"Run" else 18.5
-		var maximum := 20.0 if name == &"Run" else 24.0
+		var slant := visual.STRIDES.find(name)
+		var minimum := 19.0 if slant == 0 else (22.4 if slant == 1 else 25.4)
+		var maximum := 22.6 if slant == 0 else (25.6 if slant == 1 else 28.4)
 		_check(lean_range.x >= minimum and lean_range.y <= maximum, "Reference body slant " + name)
 		_check(lean_range.y - lean_range.x > 1.0, "Phase-dependent posture " + name)
 		_check(absf(head_range.x) < 7.0 and head_range.y - head_range.x < .15, "Stable forward gaze " + name)
@@ -251,7 +261,36 @@ func _check_joint_motion(visual: Visual, skeleton: Skeleton3D) -> void:
 	skeleton.reset_bone_poses()
 
 
+# The largest leg swap occurs when the takeoff clip leads with the
+# opposite foot. Exercise both sides without delaying the actual input.
+func _check_stride_exits() -> void:
+	for action in [&"jump", &"slide"]:
+		var peak := 0.0
+		for offset in range(0, 30, 3):
+			var game := MAIN.instantiate() as Raid
+			root.add_child(game)
+			game.runner.collision_mask = 1
+			var visual := game.runner.get_node("Visual") as Visual
+			await _frames(6 + offset)
+			var previous: Array[Vector3] = []
+			for leg in visual._legs:
+				previous.append(visual._bone_pose(leg.z).origin)
+			game.runner.command(action)
+			for tick in 8:
+				await physics_frame
+				if tick == 0:
+					_check(visual.motion == (&"JumpStart" if action == &"jump" else &"SlideEnter"),
+						"Immediate sprint exit " + action)
+				for i in previous.size():
+					var ankle := visual._bone_pose(visual._legs[i].z).origin
+					peak = maxf(peak, ankle.distance_to(previous[i]))
+					previous[i] = ankle
+			game.free()
+		_check(peak < .35, "Smooth ankle travel entering " + action)
+
+
 func _run() -> void:
+	await _check_stride_exits()
 	var game := MAIN.instantiate() as Raid
 	root.add_child(game)
 	current_scene = game
@@ -285,10 +324,22 @@ func _run() -> void:
 	_check(not paused and visual.playback.get_current_play_position() > before, "Resume")
 	runner.forward_scale = .45
 	await _frames(3)
-	_check(is_equal_approx(visual.playback_rate, .45 * 64.0 / 30.0), "Slow motion cadence")
+	_check(is_equal_approx(visual.playback_rate, .45), "Slow motion cadence")
 	runner.forward_scale = 1.7
 	await _frames(8)
-	_check(visual.motion == &"Sprint" and is_equal_approx(visual.playback_rate, 1.7 * 64.0 / 30.0), "Sprint and boost cadence")
+	_check(visual.motion == &"Sprint" and visual.cadence_for(17.0) < 17.0 / visual.stride_metres - .4,
+		"Sprint lengthens the stride instead of racing the cycle")
+	_check(visual.stride_length_for(17.0) > visual.stride_metres + .4, "Faster pace opens the stride")
+	_check(visual.cadence_for(25.0) <= visual.maximum_cadence + .001, "Top pace keeps a capped cadence")
+	runner.forward_scale = 1.0
+	await _frames(16)
+	var run_lean := _live_lean(visual, skeleton)
+	_check(visual.stride_intensity < .08, "Base pace keeps the athletic run posture")
+	runner.forward_scale = 2.5
+	await _frames(24)
+	_check(visual.stride_intensity > .92, "Top pace blends into the sprint posture")
+	_check(_live_lean(visual, skeleton) > run_lean + 2.5, "Acceleration adds a controlled forward lean")
+	_check(visual.stride_length_for(25.0) > visual.stride_length_for(10.0) + 3.0, "Top pace opens the stride")
 	runner.forward_scale = 1.0
 	_sample_blends = true
 	_check(game.get_node("Parkour").activate(1), "Dash from sprint")
@@ -322,7 +373,6 @@ func _run() -> void:
 	_check(visual.motion == &"SlideEnter" and runner.standing.disabled and not runner.sliding.disabled, "Slide entry collision")
 	_check(visual.scale == Vector3.ONE, "No visual squashing")
 	before = runner.position.z
-	runner.command(&"jump")
 	runner.command(&"slide")
 	runner.command(&"move_right")
 	await _frames(12)
@@ -336,6 +386,7 @@ func _run() -> void:
 	ceiling.add_child(shape)
 	ceiling.position = runner.position + Vector3(0, 1.22, -8)
 	game.add_child(ceiling)
+	runner.command(&"jump")
 	await _frames(40)
 	_check(runner.state == Player.State.SLIDING and visual.motion == &"SlideSustain", "Hold low under solid-layer ceiling")
 	menu.open()

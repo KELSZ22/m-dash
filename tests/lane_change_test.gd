@@ -50,7 +50,7 @@ func _shift(direction: int) -> void:
 			- visual.playback_rate / Engine.physics_ticks_per_second) < .001, "Continuous run phase")
 		var cycle := time / visual.playback.get_current_length()
 		if fmod(cycle + .00001, .5) < .125 and speed > 5.0:
-			var leg := 0 if cycle + .00001 >= .5 else 1
+			var leg := 1 if cycle + .00001 >= .5 else 0
 			var ankle := visual._skeleton.global_transform * visual._bone_pose(visual._legs[leg].z).origin
 			if support == leg:
 				_check(ankle.distance_to(planted) < .04, "Planted ankle drift")

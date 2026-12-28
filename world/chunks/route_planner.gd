@@ -4,32 +4,36 @@ extends RefCounted
 const Profile = preload("course_profile.gd")
 const Movement = preload("res://features/player/movement_config.gd")
 
+const Director = preload("res://features/difficulty/difficulty_director.gd")
+const Validator = preload("res://features/difficulty/difficulty_validator.gd")
+
 class Row:
 	var lane: int = 0
 	var hazards := PackedInt32Array([-1, -1, -1])
 	var roof: int = 0
+	var pace := 1.0
 
 var _profile: Profile
 var _random := RandomNumberGenerator.new()
 var _previous: int = 0
 var _index: int = 0
-var _can_turn: bool
-var _can_open_turn: bool
+var director: Director
+var validator: Validator
+var _last_hazard := 0.0
 
 
-func _init(profile: Profile, course_seed: int, movement: Movement) -> void:
+func _init(profile: Profile, course_seed: int, movement: Movement, difficulty: Director = null) -> void:
 	_profile = profile
 	_random.seed = course_seed
-	_can_turn = reachable(0, 1, movement)
-	_can_open_turn = reachable(0, 1, movement, 12.0)
+	director = difficulty if difficulty else Director.new(movement)
+	validator = Validator.new(director)
 
 
 static func reachable(from: int, to: int, movement: Movement, gap: float = Profile.LENGTH) -> bool:
-	# Exclude both collision envelopes, reaction time and two physics ticks.
-	var available := (gap - 2.0) / movement.speed - 0.45 - 2.0 / Engine.physics_ticks_per_second
 	if from == to:
 		return absi(to) <= 1
-	return absi(to) <= 1 and movement.lane_travel_time(Profile.SPACING, absi(to - from)) <= available
+	var check := Validator.new(Director.new(movement))
+	return absi(to) <= 1 and check.spacing(movement.speed, 0, absi(to - from)) <= gap
 
 
 ## A wall can only be escaped sideways. If both blocked lanes are adjacent and the
@@ -47,22 +51,49 @@ static func wall_has_escape(row: Row, index: int) -> bool:
 	return (index > 0 and row.hazards[index - 1] == -1) or (index < 2 and row.hazards[index + 1] == -1)
 
 
+func _hazard(weights: Vector3) -> int:
+	var draw := _random.randf() * (weights.x + weights.y + weights.z)
+	return 0 if draw < weights.x else (1 if draw < weights.x + weights.y else 2)
+
+
 func next() -> Row:
 	var row := Row.new()
-	var difficulty := minf(1.0, float(_index) / _profile.ramp_rows)
-	var chance := lerpf(_profile.initial_turn_chance, _profile.final_turn_chance, difficulty)
 	row.lane = _previous
-	var turn := _can_open_turn if _index == 0 else _can_turn and _random.randf() < chance
+	var z := Profile.FIRST_ROW + _index * Profile.LENGTH
+	var distance := director.start_distance + z
+	var tier := director.config.tier_at(distance)
+	var pattern := director.config.patterns[tier]
+	var weights := director.config.hazards[tier]
+	# The pool is populated ahead of the runner. A temporary slow-down must
+	# never authorize a gap that is unsafe at the arrival speed.
+	var speed := maxf(director.speed, director.speed_at(distance))
+	row.pace = speed / director.movement.speed
+	var gap := z - _last_hazard
+	if _last_hazard == 0.0:
+		gap += (validator.depth + validator.player_depth) * .5
+	director.min_spacing = validator.spacing(speed, tier, 1)
+	row.roof = _random.randi_range(0, _profile.rooftops.size() - 1)
+	var first := _index == 0
+	_index += 1
+	if not first and _random.randf() > pattern.x:
+		director.empty += 1
+		return row
+	var turn := first or _random.randf() < pattern.y
 	if turn:
 		row.lane = 0 if _previous != 0 else (-1 if _random.randi_range(0, 1) == 0 else 1)
-	# Only fill the two lanes outside the protected route.
-	var first := _previous if row.lane != _previous else (row.lane + 2) % 3 - 1
-	row.hazards[first + 1] = 0 if _index == 0 else _random.randi_range(0, 2)
-	if _random.randf() < difficulty * _profile.final_double_chance:
-		row.hazards[1 - first - row.lane] = _random.randi_range(0, 2)
+	var blocked := _previous if turn else (row.lane + _random.randi_range(1, 2) + 1) % 3 - 1
+	row.hazards[blocked + 1] = 0 if first else _hazard(weights)
+	if not first and _random.randf() < pattern.z:
+		row.hazards[1 - blocked - row.lane] = _hazard(weights)
 	_open_wall_escapes(row)
-	row.roof = _random.randi_range(0, _profile.rooftops.size() - 1)
+	if not validator.allows(row.hazards, _previous, row.lane, gap, speed, tier):
+		director.rejected += 1
+		# Keep the existing lane and extend the safe interval.
+		row.lane = _previous
+		row.hazards.fill(-1)
+		director.empty += 1
+		return row
+	_last_hazard = z
 	_previous = row.lane
-	_index += 1
+	director.accepted += 1
 	return row
-

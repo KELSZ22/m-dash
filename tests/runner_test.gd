@@ -108,10 +108,9 @@ func _run() -> void:
 			_swipe(Vector2.UP * 120)
 		await _frames(10)
 		_check(runner.state == Player.State.AIRBORNE and runner.position.y > 1, "Jump")
-		_key(KEY_S)
 		_key(KEY_W)
 		await _frames(2)
-		_check(runner.state == Player.State.AIRBORNE and runner.velocity.y < 6, "Airborne lock")
+		_check(runner.state == Player.State.AIRBORNE and runner.velocity.y < 6, "No double jump")
 		await _advance(51)
 		_check(runner.state == Player.State.RUNNING and runner.is_on_floor(), "Landing")
 		if attempt == 0:
@@ -121,14 +120,21 @@ func _run() -> void:
 			await _restart()
 	_swipe(Vector2.DOWN * 120)
 	await _frames(3)
+	await _advance(57.5)
 	_key(KEY_W)
 	await _frames(2)
-	_check(runner.state == Player.State.SLIDING and runner.standing.disabled, "Slide lock")
+	_check(runner.state == Player.State.SLIDING and runner.standing.disabled, "No jump into beam")
 	await _advance(58.6)
 	_check(runner.state == Player.State.SLIDING, "Stay low until clear")
-	await _advance(65)
+	for tick in 30:
+		if runner.state != Player.State.SLIDING:
+			break
+		await physics_frame
 	_check(not current_scene.get_node("Course/Obstacles/Beam").visible, "Passed beam hidden")
-	_check(runner.state == Player.State.RUNNING and runner.sliding.disabled, "Slide recovery")
+	_check(runner.state == Player.State.AIRBORNE and runner.velocity.y > 9.0 and runner.sliding.disabled,
+		"Buffered jump as soon as the beam clears")
+	await _advance(65)
+	_check(runner.sliding.disabled, "Standing collider after the beam jump")
 	_swipe(Vector2.LEFT * 120)
 	await _advance(91)
 	_check(runner.state == Player.State.STOPPED and -runner.position.z >= 90, "Finish")
@@ -138,6 +144,10 @@ func _run() -> void:
 	_key(KEY_S)
 	await _frames(2)
 	_check(runner.state == Player.State.SLIDING, "Keyboard slide")
+	_swipe(Vector2.UP * 120)
+	await _frames(1)
+	_check(runner.state == Player.State.AIRBORNE and runner.velocity.y > 9.0 and runner.sliding.disabled,
+		"Swipe up interrupts slide entry immediately")
 	print("Runner tests failed" if failed else "Runner tests passed")
 	quit(1 if failed else 0)
 

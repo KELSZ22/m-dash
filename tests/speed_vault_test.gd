@@ -35,11 +35,12 @@ func _frames(count: int) -> void:
 		await physics_frame
 
 
-func _start() -> void:
+func _start(at := 0.0) -> void:
 	if is_instance_valid(game):
 		game.free()
 		await process_frame
 	game = MAIN.instantiate()
+	game.preview_distance = at
 	root.add_child(game)
 	current_scene = game
 	runner = game.runner
@@ -49,6 +50,8 @@ func _start() -> void:
 	catcher = game.get_node("Catcher")
 	for chunk in game.course.chunks:
 		chunk.clear_row()
+		for coin in chunk.coins:
+			coin.hide()
 	await _frames(8)
 	transitions.clear()
 	awards = 0
@@ -93,6 +96,30 @@ func _check_mesh(body: StaticBody3D, distance: float, tick: int) -> void:
 				low = minf(low, point.y)
 	_check(low >= shape.position.y + half.y, "Hurdle penetration %.3f at %d, distance %.2f" % [low, tick, distance])
 	_check(floor_y > -.005, "Roof penetration %.3f at %d" % [floor_y, tick])
+
+
+func _mesh_floor() -> float:
+	var model := visual.body
+	var skel := model.get_parent() as Skeleton3D
+	var skin := model.skin
+	var matrices: Array[Transform3D] = []
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		if not skin.get_bind_name(i).is_empty():
+			bone = skel.find_bone(skin.get_bind_name(i))
+		matrices.append(skel.global_transform * skel.get_bone_global_pose(bone) * skin.get_bind_pose(i))
+	var floor_y := INF
+	for surface in model.mesh.get_surface_count():
+		var arrays := model.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		for index in vertices.size():
+			var point := Vector3.ZERO
+			for slot in range(index * 4, index * 4 + 4):
+				point += (matrices[bones[slot]] * vertices[index]) * weights[slot]
+			floor_y = minf(floor_y, point.y)
+	return floor_y
 
 
 func _perfect(distance: float) -> void:
@@ -225,6 +252,78 @@ func _pooled_hurdle() -> void:
 	_check(runner.get_collision_exceptions().is_empty(), "No collision exception left on pooled hurdle")
 
 
+func _fast_hurdle(at: float, lead: float) -> void:
+	await _start(at)
+	var chunk := game.course.chunks[1]
+	var row := chunk.row
+	row.hazards.fill(-1)
+	row.hazards[1] = 1
+	chunk.populate(row)
+	for coin in chunk.coins:
+		coin.hide()
+	var body := chunk.hazards[2]
+	# Jump on the first physics tick within the chosen time to crossing.
+	for tick in 180:
+		if runner.position.z - body.global_position.z <= lead * runner.running_speed:
+			break
+		await physics_frame
+	var distance := runner.position.z - body.global_position.z
+	runner.command(&"jump")
+	await physics_frame
+	var valid := lead >= .22 and lead <= .42
+	_check((runner.vault != null) == valid, "Vault timing at %d m, %.3f s lead" % [at, lead])
+	for tick in range(2, 38):
+		await physics_frame
+		if valid and runner.vault and body.visible and absf(runner.position.z - body.global_position.z) < 1.6:
+			_check_mesh(body, distance, tick)
+	_check(awards == int(valid) and controller.score.points == 50 * int(valid),
+		"One reward per valid press at %d m, %.3f s lead" % [at, lead])
+	if valid:
+		_check(not catcher.warning_active() and visual.is_striding(), "Clean fast clearance")
+
+
+func _slide_cancel(at: float, buffered: bool) -> void:
+	await _start(at)
+	var speed := runner.running_speed
+	var beam := _obstacle(speed * .31, 0, preload("res://world/obstacles/lane_beam.tscn"))
+	runner.command(&"slide")
+	for tick in 80:
+		await physics_frame
+		if buffered:
+			if runner.state == Player.State.SLIDING and not runner.can_stand():
+				break
+		elif beam.position.z - runner.position.z >= 1.4:
+			break
+	_check(runner.state == Player.State.SLIDING and runner.can_stand() != buffered, "Slide past beam")
+	var hurdle_gap := speed * (.36 if buffered else .32)
+	if buffered:
+		hurdle_gap = maxf(hurdle_gap, runner.position.z - beam.position.z + 1.6 + speed * .32)
+	var hurdle := _obstacle(hurdle_gap)
+	runner.command(&"jump")
+	await physics_frame
+	if buffered:
+		_check(runner.state == Player.State.SLIDING, "Wait for physical clearance")
+		for tick in 24:
+			await physics_frame
+			if runner.state != Player.State.SLIDING:
+				break
+		_check(runner.state == Player.State.AIRBORNE and runner.velocity.y > 9 and
+			visual.playback.get_current_node() == &"JumpStart", "Buffered jump on first clear tick")
+	else:
+		_check(runner.state == Player.State.SPEED_VAULT and visual.playback.get_current_node() == &"speed_vault",
+			"Slide directly to vault")
+	_check(runner.sliding.disabled and not runner.standing.disabled, "Standing collider restored")
+	var mesh_min := INF
+	for tick in 38:
+		if not buffered and tick < 6:
+			_check_mesh(hurdle, hurdle_gap, tick)
+		await physics_frame
+		mesh_min = minf(mesh_min, _mesh_floor())
+	_check(mesh_min >= -.005, "Slide cancel keeps the mesh above the roof")
+	_check(not runner.reacting and not catcher.warning_active(), "Beam and hurdle cleared")
+	_check(awards == int(not buffered), "Only a fresh jump awards a vault")
+
+
 func _warning() -> void:
 	await _start()
 	_obstacle(3.2)
@@ -268,6 +367,12 @@ func _run() -> void:
 	await _ordinary_jumps()
 	await _consecutive()
 	await _pooled_hurdle()
+	for at in [0, 10000]:
+		await _slide_cancel(at, false)
+		await _slide_cancel(at, true)
+	for at in [1000, 3000, 5000, 10000]:
+		for lead in [.445, .415, .32, .24, .215]:
+			await _fast_hurdle(at, lead)
 	await _warning()
 	await _offline()
 	print("Speed vault tests failed" if failed else "Speed vault tests passed")
