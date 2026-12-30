@@ -4,6 +4,7 @@ extends RefCounted
 
 const Director = preload("difficulty_director.gd")
 const Profile = preload("res://world/chunks/course_profile.gd")
+const PHANTOM = preload("res://features/parkour/abilities/phantom_dash.tres")
 var director: Director
 var depth := 1.0
 var width := 2.1
@@ -57,4 +58,8 @@ func allows(hazards: PackedInt32Array, previous: int, lane: int, gap: float, spe
 		if hazards[i] == 0 and not ((i > 0 and hazards[i-1] < 0) or (i < 2 and hazards[i+1] < 0)):
 			return false
 	var required := spacing(speed, tier, absi(lane - previous))
-	return required <= minf(gap, director.config.visible_metres)
+	# Dash can pass intervening rows. Keep the ordinary open route between
+	# solid rows, but let the player see the exit turn a full burst earlier.
+	# Budget the integrated excess travel, not sustained peak speed forever.
+	var extra := speed * PHANTOM.effect.extra_travel_seconds()
+	return required <= gap and required + extra <= director.config.visible_metres

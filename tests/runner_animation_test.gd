@@ -89,7 +89,7 @@ func _check_clips(visual: Visual) -> void:
 			skeleton.get_bone_rest(i).is_equal_approx(original.get_bone_rest(i)), "Preserve base joint %d" % i)
 	base.free()
 	_check_joint_motion(visual, skeleton)
-	for name in visual.STATES + [&"Sprint", &"DashSprint", &"Tag"]:
+	for name in visual.STATES + [&"Sprint", &"PressureSprint", &"DashSprint", &"Tag"]:
 		var clip := visual.motion_library.get_animation(name)
 		_check(clip != null, "Missing state clip " + name)
 		var minimum := INF
@@ -124,24 +124,44 @@ func _check_clips(visual: Visual) -> void:
 			var hips := _global_pose(skeleton, pelvis).origin
 			var shoulders := _global_pose(skeleton, skeleton.find_bone("Neck")).origin
 			var hand := _global_pose(skeleton, wrist).origin
-			_check(shoulders.z < hips.z - .35 and hand.z < hips.z - .60,
-				"Deep slide lean with the brace behind the shoulders")
-			_check(hips.y < .14 and _global_pose(skeleton, lead).origin.z - hips.z > .65,
+			_check(shoulders.z > hips.z + .28 and hand.z > shoulders.z + .08
+				and _global_pose(skeleton, skeleton.find_bone("Hand.L")).origin.z < hips.z,
+				"Forward slide lean with the palm ahead and the free arm trailing")
+			_check(hips.y < .22 and _global_pose(skeleton, lead).origin.z - hips.z > .7,
 				"Low hip and extended lead leg")
-			_check(hand.y < .08, "Supporting wrist near roof")
+			_check(hand.y < .09, "Supporting wrist near roof")
 			_apply(clip, skeleton, clip.length * .25)
 			_check(absf(_global_pose(skeleton, pelvis).origin.y - hips.y) > .005,
 				"Weight shifts during sustain")
 		if name in [&"SlideSustain", &"HitSlide"]:
 			_check(maximum <= 1.02, "Slide fits low collider")
+	var normal_reach := 0.0
 	for name in visual.STRIDES:
 		var clip := visual.motion_library.get_animation(name)
+		var back := INF
+		var front := -INF
 		var start := Vector3.ZERO
 		var drift := 0.0
 		var lift := 0.0
+		var low_hip := INF
+		var high_hip := -INF
+		for track in clip.get_track_count():
+			if clip.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+				continue
+			var previous: Quaternion = clip.track_get_key_value(track, 0)
+			for key in range(1, clip.track_get_key_count(track)):
+				var next: Quaternion = clip.track_get_key_value(track, key)
+				_check(previous.dot(next) > cos(deg_to_rad(10.0) * .5),
+					"Continuous sprint rotation %s %s" % [name, clip.track_get_path(track)])
+				previous = next
 		for frame in 128:
 			_apply(clip, skeleton, frame * clip.length / 128.0)
+			var height := _global_pose(skeleton, skeleton.find_bone("Pelvis")).origin.y
+			low_hip = minf(low_hip, height)
+			high_hip = maxf(high_hip, height)
 			var ankle := _global_pose(skeleton, skeleton.find_bone("Foot.L")).origin
+			back = minf(back, ankle.z)
+			front = maxf(front, ankle.z)
 			if frame == 0:
 				start = ankle
 			if frame <= 16:
@@ -153,8 +173,13 @@ func _check_clips(visual: Visual) -> void:
 				var opposite := _global_pose(skeleton, skeleton.find_bone("Hand.R")).origin
 				_check((ankle.z - other.z) * (wrist.z - opposite.z) < 0.0, "Arm/leg opposition")
 			lift = maxf(lift, ankle.y - start.y)
-		print(name, " stance drift in metres ", drift, " and ankle lift ", lift)
+		if name == &"DashSprint":
+			_check(front - back > normal_reach + .065, "Dash extends farther than maximum normal sprint")
+		else:
+			normal_reach = maxf(normal_reach, front - back)
+		print(name, " ankle range ", front - back, " stance drift in metres ", drift, " and ankle lift ", lift)
 		_check(drift < .005 and lift > .3, "Planted foot and knee recovery")
+		_check(high_hip - low_hip < .06 and high_hip - low_hip > .03, "Controlled pelvic compression")
 	_check_posture(visual, skeleton)
 	visual.playback.start(&"Run")
 	visual.tree.advance(0.0)
@@ -221,11 +246,10 @@ func _check_posture(visual: Visual, skeleton: Skeleton3D) -> void:
 						"Lead hand rises inward " + name)
 				var flexion := rad_to_deg((elbow - shoulder).angle_to(wrist - elbow))
 				_check(flexion >= 78.0 and flexion <= 112.0, "Athletic elbow flexion " + name)
-		var slant := visual.STRIDES.find(name)
-		var minimum := 19.0 if slant == 0 else (22.4 if slant == 1 else 25.4)
-		var maximum := 22.6 if slant == 0 else (25.6 if slant == 1 else 28.4)
-		_check(lean_range.x >= minimum and lean_range.y <= maximum, "Reference body slant " + name)
-		_check(lean_range.y - lean_range.x > 1.0, "Phase-dependent posture " + name)
+		var slant: float = [31.0, 35.5, 37.0, 41.5][visual.STRIDES.find(name)]
+		_check(absf((lean_range.x + lean_range.y) * .5 - slant) < .3, "Authored body slant " + name)
+		var excursion := lean_range.y - lean_range.x
+		_check(excursion > 2.8 and excursion < 3.5, "Controlled phase-dependent posture " + name)
 		_check(absf(head_range.x) < 7.0 and head_range.y - head_range.x < .15, "Stable forward gaze " + name)
 		print(name, " torso slant degrees: ", lean_range, "; head pitch: ", head_range)
 
@@ -289,8 +313,67 @@ func _check_stride_exits() -> void:
 		_check(peak < .35, "Smooth ankle travel entering " + action)
 
 
+func _check_live_strides() -> void:
+	for metres in [0, 10000]:
+		var game := MAIN.instantiate() as Raid
+		game.preview_distance = metres
+		root.add_child(game)
+		game.runner.collision_mask = 1
+		var visual := game.runner.get_node("Visual") as Visual
+		await _frames(24)
+		var support := -1
+		var anchor := Vector3.ZERO
+		var contacts := 0
+		var previous := visual.playback.get_current_play_position()
+		for tick in 120:
+			await physics_frame
+			var time := visual.playback.get_current_play_position()
+			var length := visual.playback.get_current_length()
+			var step := fposmod(time - previous, length) / length
+			var cadence := visual.cadence_for(-game.runner.velocity.z)
+			_check(absf(step * Engine.physics_ticks_per_second - cadence) < .001, "Steady body cadence")
+			previous = time
+			var leg := 1 if time >= length * .5 else 0
+			var ankle := visual._bone_pose(visual._legs[leg].z).origin
+			if ankle.y > .112:
+				support = -1
+				continue
+			var world := visual._skeleton.global_transform * ankle
+			if support == leg:
+				_check(world.distance_to(anchor) < .005, "Support foot stays on the roof")
+				contacts += 1
+			support = leg
+			anchor = world
+		_check(contacts >= 2, "Sampled consecutive support frames at %d metres" % metres)
+		game.free()
+
+
+# A warning at the speed cap must still change the pose. Check the shared
+# clock every tick, including when a previously silent clip starts to mix.
+func _check_pressure_at_speed(visual: Visual) -> void:
+	var length := visual.playback.get_current_length()
+	var previous := visual.playback.get_current_play_position()
+	for active in [true, false]:
+		visual.under_pressure = active
+		var last := float(not active)
+		for tick in 12:
+			await physics_frame
+			var now := visual.playback.get_current_play_position()
+			var step := fposmod(now - previous, length)
+			_check(absf(step - visual.playback_rate / Engine.physics_ticks_per_second) < .001,
+				"Warning preserves the current stride")
+			var mix: float = visual.tree.get("parameters/Run/Warning/blend_amount")
+			_check(absf(mix - last) < .24 and (mix >= last if active else mix <= last),
+				"Warning eases continuously")
+			last = mix
+			previous = now
+		_check(last == float(active) and visual.tree.get("parameters/Run/Pace/blend_amount") == 1.0,
+			"Pressure and high-speed sprint have independent weights")
+
+
 func _run() -> void:
 	await _check_stride_exits()
+	await _check_live_strides()
 	var game := MAIN.instantiate() as Raid
 	root.add_child(game)
 	current_scene = game
@@ -324,7 +407,7 @@ func _run() -> void:
 	_check(not paused and visual.playback.get_current_play_position() > before, "Resume")
 	runner.forward_scale = .45
 	await _frames(3)
-	_check(is_equal_approx(visual.playback_rate, .45), "Slow motion cadence")
+	_check(is_equal_approx(visual.playback_rate, runner.running_speed * .45 / visual.AUTHORED_SPEED), "Slow motion cadence")
 	runner.forward_scale = 1.7
 	await _frames(8)
 	_check(visual.motion == &"Sprint" and visual.cadence_for(17.0) < 17.0 / visual.stride_metres - .4,
@@ -334,16 +417,21 @@ func _run() -> void:
 	runner.forward_scale = 1.0
 	await _frames(16)
 	var run_lean := _live_lean(visual, skeleton)
-	_check(visual.stride_intensity < .08, "Base pace keeps the athletic run posture")
-	runner.forward_scale = 2.5
+	_check(is_equal_approx(visual.stride_intensity, visual.intensity_for(runner.running_speed))
+		and visual.stride_intensity > .35, "Base pace engages the high-speed pose")
+	runner.forward_scale = game.difficulty.config.maximum_speed / runner.running_speed
 	await _frames(24)
-	_check(visual.stride_intensity > .92, "Top pace blends into the sprint posture")
+	_check(visual.stride_intensity == 2.0, "Top pace reaches maximum sprint without Dash")
 	_check(_live_lean(visual, skeleton) > run_lean + 2.5, "Acceleration adds a controlled forward lean")
 	_check(visual.stride_length_for(25.0) > visual.stride_length_for(10.0) + 3.0, "Top pace opens the stride")
+	await _check_pressure_at_speed(visual)
 	runner.forward_scale = 1.0
 	_sample_blends = true
 	_check(game.get_node("Parkour").activate(1), "Dash from sprint")
-	await _frames(54)
+	await _frames(16)
+	_check(visual.tree.get("parameters/Run/Boost/blend_amount") == 1.0, "Dash reaches its dedicated clip")
+	await _frames(38)
+	_check(visual.tree.get("parameters/Run/Boost/blend_amount") == 0.0, "Release Dash into sprint")
 	print("Live dash minimum mesh height: ", _live_minimum)
 	_check(_live_minimum >= 0, "Live dash foot contact")
 	_live_minimum = INF
@@ -404,8 +492,15 @@ func _run() -> void:
 		await _frames(offset)
 		runner.command(&"slide")
 		var sequence: Array[StringName] = []
+		var last_stride := -1.0
 		for tick in 68:
 			await _frames(1)
+			if visual.is_striding() and &"SlideExit" in sequence:
+				var time := visual.playback.get_current_play_position()
+				if last_stride >= 0.0:
+					var step := fposmod(time - last_stride, visual.playback.get_current_length())
+					_check(step > 0.0 and step < .05, "Slide exit advances past the matched strike")
+				last_stride = time
 			if sequence.is_empty() or sequence.back() != visual.motion:
 				sequence.append(visual.motion)
 		_check(sequence == [&"SlideEnter", &"SlideSustain", &"SlideExit", &"Run"],

@@ -89,9 +89,10 @@ informs the supported lunge, asymmetric low slide and recovery poses.
   library, rig bindings, stride lengths, sprint threshold, blend/landing times
   and short-transition foot contact correction. Different skeletons need matching
   clips and leg bindings; this is not an automatic retargeter.
-- `features/player/movement_config.gd`: `slide_seconds` remains the minimum low
-  gameplay duration; `slide_entry_seconds` and `slide_recovery_seconds` control
-  presentation timing. A blocked ceiling extends SlideLoop until recovery fits.
+- `features/player/movement_config.gd`: `slide_seconds`, the minimum low
+  gameplay duration, is `slide_entry_seconds` + `slide_sustain_seconds`.
+  `slide_recovery_seconds` overlaps running. A blocked ceiling, or an overhead
+  obstacle within `slide_lookahead_seconds` of travel, extends SlideSustain.
 - `features/player/runner.gd`: removes vertical visual squashing, checks every
   solid collision layer and the full slide footprint before standing, preserves
   forward motion, and exits sliding into Fall when leaving the floor.

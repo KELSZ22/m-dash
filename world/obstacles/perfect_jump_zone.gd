@@ -2,6 +2,9 @@
 class_name PerfectJumpZone
 extends Node3D
 
+## The original 3.2 ± 1 m zone represents 220–420 ms before crossing.
+const REFERENCE_SPEED := 10.0
+
 @export var vault_compatible := true
 @export var dimensions := Vector3(1.6, .6, 2.0)
 @onready var base_lead := position.z
@@ -29,7 +32,7 @@ func live() -> bool:
 	return vault_compatible and is_visible_in_tree() and obstacle.collision_layer != 0 and not collision.disabled
 
 
-## Lead and depth are authored at base speed. Scaling local Z also keeps
+## Lead and depth are authored at REFERENCE_SPEED. Scaling local Z also keeps
 ## the debug mesh and the physics sample in the same coordinate system.
 func set_pace(pace: float) -> void:
 	position.z = base_lead * pace

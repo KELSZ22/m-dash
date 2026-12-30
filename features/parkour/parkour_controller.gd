@@ -47,7 +47,7 @@ func _try_vault() -> void:
 	if active or not can_process() or not speed_vault or not speed_vault.available or vault_cooldown > 0.0:
 		return
 	var lane_x := player.lane * player.lane_width
-	var pace := player.difficulty_scale * player.forward_scale * player.stumble_scale
+	var pace := player.running_speed * player.forward_scale * player.stumble_scale / Zone.REFERENCE_SPEED
 	for zone: Zone in get_tree().get_nodes_in_group(&"perfect_jump_zones"):
 		if zone.get_world_3d() != player.get_world_3d() or not zone.contains(player.global_position, lane_x, pace):
 			continue
@@ -128,7 +128,8 @@ func activate(index: int) -> bool:
 
 func _update_dash(dash: Dash) -> void:
 	var elapsed := dash.total_seconds() - remaining
-	player.forward_scale = dash.speed_at(elapsed)
+	# Movement consumes this sample on the next physics tick.
+	player.forward_scale = dash.speed_at(elapsed + .5 / Engine.physics_ticks_per_second)
 	var index := dash.phase_at(elapsed)
 	if index != _dash_index:
 		_dash_index = index

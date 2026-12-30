@@ -88,7 +88,7 @@ func _scenario(expected: StringName) -> void:
 	var paused_once := false
 	var first := -1
 	for tick in 140:
-		if tick == 18 and direction != 0:
+		if tick == roundi((4.0 / player.running_speed - .10) * Engine.physics_ticks_per_second) and direction != 0:
 			player.command(&"move_left" if direction < 0 else &"move_right")
 		await physics_frame
 		if not seen.has(visual.motion):

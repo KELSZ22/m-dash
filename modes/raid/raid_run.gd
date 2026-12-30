@@ -13,6 +13,7 @@ const Director = preload("res://features/difficulty/difficulty_director.gd")
 @export var difficulty_config: Director.Config = Director.DEFAULT
 var difficulty: Director
 var preview_distance := 0.0
+var sprint_lab := false
 
 var _capturing := false
 var coins: int = 0
@@ -28,20 +29,32 @@ func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority + 1
 	var start := 0.0
 	var debug := false
+	var tuning := false
 	if OS.is_debug_build():
 		start = maxf(0.0, preview_distance)
+		tuning = sprint_lab
 		for arg in OS.get_cmdline_user_args():
+			if arg == "--sprint-lab":
+				tuning = true
 			if arg == "--difficulty-debug":
 				debug = true
 			if arg.begins_with("--difficulty-at="):
 				start = clampf(arg.get_slice("=", 1).to_float(), 0, 1000000)
 				debug = true
+	if tuning:
+		runner.movement = runner.movement.duplicate()
+		difficulty_config = difficulty_config.duplicate()
+		$FollowCamera.profile = $FollowCamera.profile.duplicate()
 	difficulty = Director.new(runner.movement, difficulty_config, start)
 	_update_distance()
 	runner.difficulty_scale = difficulty.speed / runner.movement.speed
-	if start > 0:
+	if start > 0 or tuning:
 		loadout.path = "" # Simulated runs cannot update the player's records.
-	if debug:
+	if tuning:
+		var panel := load("res://features/difficulty/sprint_lab.gd").new() as Label
+		panel.call(&"setup", difficulty, runner, $FollowCamera)
+		$Overlay.add_child(panel)
+	elif debug:
 		var overlay := preload("res://features/difficulty/difficulty_overlay.gd").new()
 		overlay.director = difficulty
 		overlay.player = runner

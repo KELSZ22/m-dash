@@ -4,7 +4,13 @@
 
 [resource]
 script = ExtResource("1")
+speed = 14.0
+roll_seconds = 0.5
+slide_entry_seconds = 0.12
+slide_sustain_seconds = 0.35
+slide_recovery_seconds = 0.18
+slide_lookahead_seconds = 0.18
 prepare_seconds = 0.06
-step_seconds = 0.07
+step_seconds = 0.06
 cross_seconds = 0.12
-settle_seconds = 0.11
+settle_seconds = 0.10

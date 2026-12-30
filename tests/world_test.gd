@@ -130,7 +130,7 @@ func _run() -> void:
 		var chunk := stream.chunks[index % stream.CAPACITY]
 		if runner.lane != chunk.row.lane:
 			runner.command(&"move_left" if runner.lane > chunk.row.lane else &"move_right")
-		if runner.position.z > chunk.position.z - 6.0:
+		if runner.position.z > chunk.position.z - chunk.ROW_OFFSET - 2.0:
 			continue
 		index += 1
 		if game.coins != index * 3 or stream.chunks != ids or get_node_count() != initial_nodes:

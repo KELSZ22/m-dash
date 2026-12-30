@@ -9,7 +9,6 @@ const CLIPS := [&"DashStart", &"DashAccelerate", &"DashSustain", &"DashDecelerat
 @export_range(0.05, 10.0) var sustain_seconds := 8.0 / 30.0
 @export_range(0.05, 1.0) var deceleration_seconds := 4.0 / 30.0
 @export_range(0.05, 1.0) var recovery_seconds := 5.0 / 30.0
-@export_range(0.0, 0.25) var initial_push := 0.06
 
 
 func total_seconds() -> float:
@@ -34,12 +33,27 @@ func phase_at(elapsed: float) -> int:
 
 
 func begin(player: Player) -> void:
-	player.forward_scale = speed_at(0.0)
+	player.phasing = contact == Contact.PHASE
+	player.dash_peak_scale = forward_multiplier
+	player.forward_scale = speed_at(.5 / Engine.physics_ticks_per_second)
+
+
+func finish(player: Player) -> void:
+	super.finish(player)
+	player.phasing = false
+	player.dash_peak_scale = 1.0
 
 
 func speed_at(elapsed: float) -> float:
-	var burst := elapsed - start_seconds
-	var braking := burst - acceleration_seconds - sustain_seconds
-	var drive := lerpf(initial_push, 1.0, smoothstep(0.0, acceleration_seconds, burst))
-	drive *= 1.0 - smoothstep(0.0, deceleration_seconds, braking)
+	# Use the entire start and recovery for travel. Both joins to sustain
+	# have zero slope, even when the phase durations are retuned.
+	var peak := start_seconds + acceleration_seconds
+	var drive := smoothstep(0.0, peak, elapsed)
+	drive *= 1.0 - smoothstep(peak + sustain_seconds, total_seconds(), elapsed)
 	return lerpf(1.0, forward_multiplier, drive)
+
+
+## Each smoothstep ramp contributes half its duration at peak boost.
+## The result is the extra distance per metre/second of normal pace.
+func extra_travel_seconds() -> float:
+	return maxf(0.0, forward_multiplier - 1.0) * .5 * (total_seconds() + sustain_seconds)

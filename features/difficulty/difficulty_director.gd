@@ -18,6 +18,8 @@ var accepted := 0
 var rejected := 0
 var empty := 0
 var min_spacing := 0.0
+## Development tuning only. The maximum speed still applies.
+var pace_multiplier := 1.0
 
 
 func _init(settings: Movement, profile: Config = DEFAULT, start := 0.0) -> void:
@@ -31,7 +33,8 @@ func _init(settings: Movement, profile: Config = DEFAULT, start := 0.0) -> void:
 
 
 func speed_at(metres: float) -> float:
-	return movement.speed * config.multiplier_at(metres)
+	var pace := lerpf(movement.speed, config.maximum_speed, config.progress_at(metres))
+	return minf(config.maximum_speed, pace * pace_multiplier)
 
 
 func advance(metres: float, actual_speed: float, delta: float) -> void:

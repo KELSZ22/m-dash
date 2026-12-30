@@ -46,7 +46,8 @@ func _reset() -> void:
 
 func _check_footwork() -> void:
 	var peak := 0.0
-	for offset in range(0, 30, 5):
+	var excess := 0.0
+	for offset in range(27):
 		await _reset()
 		game.runner.collision_mask = 1
 		await _ticks(offset)
@@ -64,15 +65,80 @@ func _check_footwork() -> void:
 			for i in feet.size():
 				var ankle := visual._bone_pose(feet[i]).origin
 				var last: Vector3 = previous[i]
+				# A planted foot must move one physics step backwards in model space.
+				var travel := game.runner.get_position_delta().length()
 				peak = maxf(peak, ankle.distance_to(last))
+				excess = maxf(excess, ankle.distance_to(last) - maxf(.35, travel))
 				if tick >= 37 and maxf(ankle.y, last.y) < .15:
 					_check(ankle.z <= last.z + .01, "Planted foot reversed during recovery")
 				previous[i] = ankle
 	print("Peak ankle travel per 60 Hz tick in metres ", peak)
-	_check(peak < .35, "Abrupt dash foot swap")
+	_check(excess < .005, "Abrupt dash foot swap")
+
+
+## A full burst at the cap crosses one row and enters the next decision
+## window. Steer across two adjacent solids during sustain, then reverse.
+func _check_peak(hz: int, reduced: bool) -> void:
+	Engine.physics_ticks_per_second = hz
+	var raid := Main.instantiate() as Raid
+	raid.preview_distance = 10000
+	raid.loadout.path = ""
+	root.add_child(raid)
+	var player := raid.runner
+	var parkour := raid.get_node("Parkour") as Controller
+	var lens := raid.get_node("FollowCamera") as Camera
+	var pose := player.get_node("Visual") as Visual
+	lens.reduced_motion = reduced
+	for chunk in raid.course.chunks:
+		chunk.clear_row()
+	await _ticks(4)
+	var start := player.position.z
+	for x: float in [0.0, player.lane_width]:
+		var wall := preload("res://world/obstacles/wall.tscn").instantiate() as StaticBody3D
+		wall.position = Vector3(x, 0, start - 14.6)
+		raid.add_child(wall)
+	var dash := parkour.slots[1].effect as Controller.Dash
+	var peak := player.running_speed * dash.forward_multiplier
+	_check(is_equal_approx(dash.total_seconds(), .8) and parkour.slots[1].cooldown == 5, "Timing")
+	_check(parkour.activate(1), "Extreme Dash")
+	var steps := roundi(dash.total_seconds() * hz)
+	var before := player.position.z
+	var bank := 0.0
+	var passed := 0
+	for tick in steps:
+		if tick == roundi(.25 * hz):
+			player.command(&"move_right")
+		if tick == roundi(.60 * hz):
+			player.command(&"move_left")
+		await physics_frame
+		var speed := (before - player.position.z) * hz
+		var expected := player.running_speed * dash.speed_at((tick + .5) / hz)
+		_check(absf(speed - expected) < .002 and not player.reacting, "Uninterrupted swept travel %d Hz at %d" % [hz, tick])
+		before = player.position.z
+		passed = maxi(passed, player.get_collision_exceptions().size())
+		_check(pose.is_striding() and absf(pose.playback_rate - pose.cadence_for(speed) * .48) < .001,
+			"Peak cadence tracks travel")
+		if absf(speed - peak) < .002:
+			_check(pose.dash_weight > .999, "Full pose at peak")
+			bank = maxf(bank, pose._bank)
+		if reduced:
+			_check(lens.fov == lens.profile.base_fov and lens._dash == 0, "Reduced motion")
+	var distance := start - player.position.z
+	var budget := player.running_speed * (dash.total_seconds() + dash.extra_travel_seconds())
+	_check(absf(distance - budget) < .005 and passed == 2, "Both overlapping hazards swept at %d Hz" % hz)
+	_check(bank > 4.0 and not parkour.active and not player.phasing, "Bank during peak, then release")
+	await _ticks(roundi(hz * .5))
+	_check(player.get_collision_exceptions().is_empty() and absf(player.position.x) < .001
+		and absf(pose._bank) < .1 and pose.dash_weight == 0, "Return to straight running")
+	print(hz, " Hz peak ", peak, " m/s, travel ", distance, " m, peak bank ", bank)
+	raid.free()
 
 
 func _run() -> void:
+	var original_hz := Engine.physics_ticks_per_second
+	await _check_peak(30, true)
+	await _check_peak(60, false)
+	Engine.physics_ticks_per_second = original_hz
 	await _check_footwork()
 	await _reset()
 	var camera := game.get_node("FollowCamera") as Camera
@@ -111,7 +177,7 @@ func _run() -> void:
 	runner.collision_mask = 1
 	await _ticks(80)
 	print("FOV base, peak, restored: ", camera.profile.base_fov, ", ", peak, ", ", camera.fov)
-	_check(peak > camera.profile.base_fov and peak <= camera.profile.base_fov + camera.profile.speed_fov_increase
+	_check(peak >= camera.profile.base_fov + 5 and peak <= camera.profile.base_fov + camera.profile.dash_fov + .01
 		and absf(camera.fov - camera.profile.base_fov) < .1, "Smooth camera return")
 	await _ticks(170)
 	_check(controller.activate(1), "Ready after five seconds")
@@ -130,7 +196,8 @@ func _run() -> void:
 	custom.effect.sustain_seconds = 1.5
 	custom.effect.contact = Controller.Effect.Contact.NORMAL
 	_check(controller.equip(1, custom) and controller.activate(1), "Configurable dash")
-	await _ticks(40)
+	# Sample before the faster launch reaches the first solid wall.
+	await _ticks(32)
 	_check(visual.motion == &"DashSustain" and controller.remaining > 1.0, "Extended sustain")
 	for tick in 30:
 		await physics_frame

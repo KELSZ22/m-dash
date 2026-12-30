@@ -10,7 +10,7 @@ const Movement = preload("res://features/player/default_movement.tres")
 const Wall = preload("res://world/obstacles/wall.tscn")
 const Hurdle = preload("res://world/obstacles/lane_hurdle.tscn")
 const DISTANCES := [0, 500, 1000, 2000, 3000, 5000, 8000, 10000, 50000]
-const MULTIPLIERS := [1.0, 1.15, 1.30, 1.55, 1.80, 2.10, 2.35, 2.50, 2.50]
+const SPEEDS := [14.0, 15.1, 16.2, 17.96, 19.72, 21.92, 23.9, 25.0, 25.0]
 var game: Raid
 var failed := false
 
@@ -64,7 +64,7 @@ func _plans() -> void:
 		for index in 800:
 			var row := planner.next()
 			var other := replay.next()
-			var position := 12.0 + index * 20.0
+			var position := Planner.Profile.FIRST_ROW + index * Planner.Profile.LENGTH
 			var tier := config.tier_at(position)
 			counts[tier] += 1
 			_check(row.hazards == other.hazards and row.lane == other.lane and row.roof == other.roof, "Seed replay")
@@ -72,11 +72,14 @@ func _plans() -> void:
 			if row.hazards.count(-1) == 3:
 				continue
 			var room := minf(config.visible_metres, position - last) - (.8 if last == 0 else 1.6)
-			var seconds := room / (Movement.speed * row.pace)
+			var seconds := room / row.speed
 			if row.lane != previous:
 				turns[tier] += 1
 				seconds -= Movement.lane_travel_time(2.5, absi(row.lane - previous))
 			_check(seconds >= config.reaction_seconds[tier] + config.input_seconds, "Insufficient reaction time")
+			var needed := planner.validator.spacing(row.speed, tier, absi(row.lane - previous))
+			var burst := planner.validator.PHANTOM.effect.extra_travel_seconds() * row.speed
+			_check(needed + burst <= config.visible_metres, "Dash exit inside the visible course")
 			previous = row.lane
 			last = position
 			filled[tier] += 3 - row.hazards.count(-1)
@@ -90,6 +93,10 @@ func _plans() -> void:
 		density = mean
 		turn_rate = rate
 	var validator := Planner.new(Profile, 1, Movement).validator
+	var short_view := config.duplicate() as Director.Config
+	short_view.visible_metres = 26.0
+	var limited := Planner.new(Profile, 1, Movement, Director.new(Movement, short_view)).validator
+	_check(not limited.allows([-1, 0, 1], 0, -1, 40, 25, 5), "Reject a blind turn after Dash")
 	_check(not validator.allows([0, 1, 2], 0, 1, 40, 10, 0), "Full blockade")
 	_check(not validator.allows([1, 0, -1], -1, 1, 20, 25, 5), "Unreachable two-lane change")
 
@@ -106,7 +113,7 @@ func _route(at: int) -> void:
 		if wait <= 0 and player.lane != chunk.row.lane:
 			player.command(&"move_left" if player.lane > chunk.row.lane else &"move_right")
 		wait -= 1.0 / Engine.physics_ticks_per_second
-		if player.position.z < chunk.position.z - 4.8:
+		if player.position.z < chunk.position.z - chunk.ROW_OFFSET - .8:
 			index += 1
 			wait = game.difficulty.config.reaction_seconds[game.difficulty.tier]
 		if index >= 16 or player.reacting:
@@ -143,7 +150,7 @@ func _abilities(at: int) -> void:
 	var hurdle := Hurdle.instantiate() as StaticBody3D
 	game.add_child(hurdle)
 	var zone := hurdle.get_node("PerfectJumpZone") as Node3D
-	hurdle.position.z = player.position.z - zone.position.z * player.difficulty_scale
+	hurdle.position.z = player.position.z - zone.position.z * player.running_speed / 10.0
 	var points: int = parkour.score.points
 	player.command(&"jump")
 	await _frames(38)
@@ -157,7 +164,7 @@ func _abilities(at: int) -> void:
 	_check(catcher.warning_active() and d.speed >= before, "Impact at %d" % at)
 	await _frames(85)
 	_check(not player.reacting and absf(player.velocity.z + d.speed) < .021, "Speed restoration at %d" % at)
-	_check(d.peak_speed >= before and d.speed <= Movement.speed * d.config.maximum_multiplier, "Cap")
+	_check(d.peak_speed >= before and d.speed <= d.config.maximum_speed, "Cap")
 	print("Checked ", at, " m, running ", d.speed, " peak ", d.peak_speed)
 
 
@@ -177,6 +184,12 @@ func _effects(at: int) -> void:
 			var wall := Wall.instantiate() as StaticBody3D
 			game.add_child(wall)
 			wall.position.z = player.position.z - 3.0
+			var visual := player.get_node("Visual")
+			for tick in 24:
+				var before: float = visual.playback.get_current_play_position()
+				await physics_frame
+				_check(visual.is_striding() and visual.playback.get_current_play_position() != before,
+					"Shield bypass keeps the stride moving")
 		elif id == &"combo_surge":
 			controller.reward_style(5)
 			_check(controller.score.points == 10, "Combo multiplier independent of tier")
@@ -246,7 +259,7 @@ func _run() -> void:
 		await _effects(at)
 	for i in DISTANCES.size():
 		var at: int = DISTANCES[i]
-		_check(is_equal_approx(Director.DEFAULT.multiplier_at(at), MULTIPLIERS[i]), "Milestone")
+		_check(is_equal_approx(Director.new(Movement).speed_at(at), SPEEDS[i]), "Milestone")
 		await _route(at)
 		await _abilities(at)
 	await _start(0)

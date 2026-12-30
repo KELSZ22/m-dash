@@ -3,10 +3,14 @@ extends Resource
 
 const TIERS := ["Beginner", "Normal", "Challenging", "Hard", "Expert", "Extreme"]
 
-@export var version := 1
-@export_range(1, 4) var maximum_multiplier := 2.5
-@export_range(.1, 10) var acceleration := 1.2
-## Distance in metres and speed relative to MovementConfig.speed.
+@export var version := 2
+## Approach speed before control is handed to the player.
+@export_range(1, 25) var starting_speed := 10.5
+## Ceiling for the distance curve. Dash may briefly exceed it.
+@export_range(1, 30) var maximum_speed := 25.0
+## Peak acceleration in m/s², shared by the opening and the distance curve.
+@export_range(.1, 25) var acceleration := 8.0
+## Distance and fraction of the range between MovementConfig.speed and maximum_speed.
 @export var milestones: Array[Vector2]
 @export var tier_starts: PackedFloat32Array
 ## Per tier, probability of a populated row, a turn and a second obstacle.
@@ -23,10 +27,10 @@ func valid() -> bool:
 	var n := TIERS.size()
 	if version < 1 or visible_metres <= 0 or generation_seconds <= 0 or input_seconds < 0:
 		return false
-	for value: float in [maximum_multiplier, acceleration, visible_metres, generation_seconds, input_seconds]:
+	for value: float in [starting_speed, maximum_speed, acceleration, visible_metres, generation_seconds, input_seconds]:
 		if not is_finite(value):
 			return false
-	if milestones.size() < 2 or milestones[0] != Vector2(0, 1) or maximum_multiplier < 1 or acceleration <= 0:
+	if milestones.size() < 2 or milestones[0] != Vector2.ZERO or starting_speed <= 0 or maximum_speed <= 0 or acceleration <= 0:
 		return false
 	if tier_starts.size() != n or patterns.size() != n or hazards.size() != n or reaction_seconds.size() != n:
 		return false
@@ -42,17 +46,17 @@ func valid() -> bool:
 	for i in range(1, milestones.size()):
 		if not milestones[i].is_finite() or milestones[i].x <= milestones[i-1].x or milestones[i].y < milestones[i-1].y:
 			return false
-	return tier_starts[0] == 0
+	return tier_starts[0] == 0 and milestones.back().y == 1.0
 
 
 func tier_at(metres: float) -> int:
 	return maxi(0, tier_starts.bsearch(metres, false) - 1)
 
 
-func multiplier_at(metres: float) -> float:
+func progress_at(metres: float) -> float:
 	for i in range(1, milestones.size()):
 		var end := milestones[i]
 		if metres <= end.x:
 			var start := milestones[i - 1]
-			return minf(maximum_multiplier, lerpf(start.y, end.y, smoothstep(start.x, end.x, metres)))
-	return minf(maximum_multiplier, milestones.back().y)
+			return lerpf(start.y, end.y, smoothstep(start.x, end.x, metres))
+	return 1.0

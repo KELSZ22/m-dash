@@ -62,10 +62,10 @@ func _run() -> void:
 	var skeleton := visual.body.get_parent() as Skeleton3D
 	var ankle := skeleton.find_bone("Foot.L")
 	var plant := skeleton.global_transform * visual._bone_pose(ankle).origin
-	await _frames(6)
+	await _frames(4)
 	var contact := skeleton.global_transform * visual._bone_pose(ankle).origin
 	_check(absf(contact.z - plant.z) < .006, "Support foot stays planted relative to the moving roof")
-	await _frames(27)
+	await _frames(29)
 	_check(runner.position.z < start.z - 2.5 and not parkour.active, "Moving before the reveal with abilities locked")
 	paused = true
 	var pose := intro.transform
@@ -75,9 +75,9 @@ func _run() -> void:
 	await _frames(48)
 	_check(intro.position.y > 1.4 and intro.position.z < runner.position.z, "Three-quarter reveal")
 	await _frames(40)
-	_check(visual.motion == &"Run" and runner.velocity.z < -7 and runner.velocity.z > -9,
+	_check(visual.motion == &"Run" and absf(-runner.velocity.z - runner.movement.speed) < .01,
 		"Actual forward acceleration and Run playback")
-	_check(absf(visual.playback_rate - (-runner.velocity.z * visual.motion_library.get_animation(&"Run").length / visual.stride_metres)) < .001,
+	_check(absf(visual.playback_rate - visual.cadence_for(-runner.velocity.z) * visual.motion_library.get_animation(&"Run").length) < .001,
 		"Cadence matches velocity")
 	_check(absf(intro.position.x) > 1.6 and not hud.visible, "Alongside the runner")
 	await _frames(59)
@@ -112,7 +112,10 @@ func _run() -> void:
 	await _frames(4)
 	_check(not intro.active and game.runner.is_on_floor(), "Skip key does not also jump")
 	# A dash through the first wall must never collapse the chase arm.
-	await _frames(161)
+	for tick in 240:
+		if game.runner.position.z <= -9.0:
+			break
+		await physics_frame
 	_check(game.get_node("Parkour").activate(1), "Start protected pass")
 	for tick in 48:
 		await physics_frame

@@ -28,7 +28,7 @@ func start(movement: Movement, lane_width: float, difficulty: Planner.Director =
 	# Reserve the full horizon up front. Two additional chunks cover
 	# the approaching seam and the roof still under the trailing camera.
 	var config := _planner.director.config
-	var horizon := maxf(config.visible_metres, config.generation_seconds * movement.speed * config.maximum_multiplier)
+	var horizon := maxf(config.visible_metres, config.generation_seconds * config.maximum_speed)
 	var capacity := maxi(CAPACITY, ceili(horizon / Profile.LENGTH) + 2)
 	for index in capacity:
 		var chunk := CHUNK.instantiate() as Chunk
@@ -48,7 +48,7 @@ func advance(local_z: float) -> void:
 	# A missed coin can otherwise fill the close chase lens after a lane change.
 	chunks[_next].cull_passed_coins(local_z)
 	# The previous row is cleared only after the runner's entire shape passes it.
-	while local_z < chunks[_next].position.z - 5.0:
+	while local_z < chunks[_next].position.z - Chunk.ROW_OFFSET - 1.0:
 		chunks[_next].clear_row()
 		_next = (_next + 1) % chunks.size()
 		if _next == recycled % chunks.size():

@@ -396,7 +396,7 @@ func _walls() -> void:
 		_check(&"HitSlide" in seen and &"SlideExit" in seen, "Unfold the slide after a wall redirect")
 	for side in [-1, 1]:
 		await _start("Side contact %d" % side)
-		var flank := _place(WALL, side * 2.5, 2.6)
+		var flank := _place(WALL, side * 2.5, runner.running_speed * .26)
 		await _frames(8)
 		runner.command(&"move_left" if side < 0 else &"move_right")
 		if await _await_hit():

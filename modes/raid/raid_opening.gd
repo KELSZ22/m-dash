@@ -3,9 +3,7 @@ extends Camera3D
 
 const Raid = preload("raid_run.gd")
 const Follow = preload("res://features/camera/follow_camera.gd")
-const START_PACE := .55
-const ACCELERATE_AT := 1.60
-const ACCELERATION := .80
+const ACCELERATE_AT := 1.35
 const DURATION := 3.0
 const RETRY_DURATION := .48
 
@@ -14,6 +12,9 @@ static var _retry_next := false
 @onready var game := get_parent() as Raid
 @onready var chase: Follow = $"../FollowCamera"
 var elapsed := 0.0
+var _start_scale := 1.0
+var _ramp := 0.0
+var _rise_at := 0.0
 var active := false
 var retry := false
 
@@ -42,10 +43,18 @@ func _begin() -> void:
 		return
 	# Cover the approach before the first row. Smoothstep averages half
 	# the speed change, so control returns at the original start line.
-	var lead := DURATION - (1.0 - START_PACE) * (ACCELERATE_AT + ACCELERATION * .5)
-	game.runner.forward_scale = 1.0 if retry else START_PACE
-	game.runner.position.z = (RETRY_DURATION if retry else lead) * game.runner.movement.speed
-	game.runner.velocity.z = -game.runner.forward_scale * game.runner.movement.speed
+	var pace := game.runner.running_speed
+	var config := game.difficulty.config
+	var start := minf(pace, config.starting_speed)
+	_start_scale = start / pace
+	# A smoothstep peaks at 1.5 times its mean slope. Reserve the last
+	# quarter second at full speed so the handoff has no velocity step.
+	_ramp = clampf(1.5 * (pace - start) / config.acceleration, .05, DURATION - .25)
+	_rise_at = minf(ACCELERATE_AT, DURATION - .25 - _ramp)
+	var lead := DURATION - (1.0 - _start_scale) * (_rise_at + _ramp * .5)
+	game.runner.forward_scale = 1.0 if retry else _start_scale
+	game.runner.position.z = (RETRY_DURATION if retry else lead) * pace
+	game.runner.velocity.z = -game.runner.forward_scale * pace
 	var roof := game.course.profile.rooftops[game.course.chunks[0].row.roof]
 	var platform := $"../StartRoof" as Node3D
 	platform.add_child(roof.instantiate())
@@ -103,8 +112,8 @@ func _physics_process(delta: float) -> void:
 	if not retry:
 		# The next physics tick moves the actual body. Run cadence is driven
 		# by that velocity in RunnerAnimation, including during acceleration.
-		var gain := smoothstep(ACCELERATE_AT, ACCELERATE_AT + ACCELERATION, elapsed + delta * .5)
-		game.runner.forward_scale = lerpf(START_PACE, 1.0, gain)
+		var gain := smoothstep(_rise_at, _rise_at + _ramp, elapsed + delta * .5)
+		game.runner.forward_scale = lerpf(_start_scale, 1.0, gain)
 	_compose()
 	if elapsed + .00001 >= (RETRY_DURATION if retry else DURATION):
 		skip()

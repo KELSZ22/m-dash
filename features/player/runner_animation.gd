@@ -3,20 +3,23 @@ extends Node3D
 
 signal capture_finished
 
+const Step = preload("sprint_step.gd")
+const LocomotionPose = preload("locomotion_pose.gd")
 const JointPose = preload("joint_pose.gd")
 const Impact = preload("impact/impact_controller.gd")
 const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
-const ROLL_LIBRARY = preload("res://assets/animations/air_roll.res")
-const SPRINT_LIBRARY = preload("res://assets/animations/sprint.res")
+const ROLL_LIBRARY = preload("res://assets/animations/flow_roll.res")
+const SPRINT_LIBRARY = preload("res://assets/animations/power_sprint.res")
 const VAULT_LIBRARY = preload("res://assets/animations/speed_vault.res")
-const STRIDES: Array[StringName] = [&"Run", &"Sprint", &"DashSprint"]
-const SLIDE_LIBRARY = preload("res://assets/animations/slide.res")
+const STRIDES: Array[StringName] = [&"Run", &"Sprint", &"PressureSprint", &"DashSprint"]
+const SLIDE_LIBRARY = preload("res://assets/animations/flow_slide.res")
+const SLIDES: Array[StringName] = [&"SlideEnter", &"SlideSustain", &"SlideExit"]
 const BRACE_LIBRARY = preload("res://assets/animations/brace.res")
 const RECOVERY_LIBRARY = preload("res://assets/animations/recovery.res")
 const RECOVERIES: Array[StringName] = [&"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
-const STATES: Array[StringName] = [&"AirRollPrepare", &"GroundRoll", &"speed_vault", &"Idle", &"Run", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
+const STATES: Array[StringName] = [&"GroundRoll", &"speed_vault", &"Idle", &"Run", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
 	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideSustain", &"SlideExit", &"FrontFlip",
 	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitBrace", &"HitAirborne", &"HitSlide",
 	&"Stumble", &"Caught", &"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
@@ -27,15 +30,17 @@ const PHASES: Array[StringName] = [&"Run", &"ObstacleImpact", &"ImpactRecoil",
 @export var player_path: NodePath = ^"Model/AnimationPlayer"
 @export var body_path: NodePath = ^"Model/Athlete/Skeleton3D/Body"
 @export var motion_library: AnimationLibrary = MOTION
-@export_range(.01, 100.0) var stride_metres: float = 4.8
+@export_range(.01, 100.0) var stride_metres: float = Step.STRIDE
 @export_range(.04, .3) var intensity_blend_seconds: float = .12
-## Cadence at the 2.5x difficulty cap. Stride length grows so playback
-## does not race the whole cycle as speed rises.
-@export_range(2.2, 3.2) var maximum_cadence := 2.52
-@export_range(1.0, 30.0) var sprint_threshold: float = 12.0
+## Limit arm turnover at high speed. Feet keep matching roof travel
+## through the shorter support window in _plant_step.
+@export_range(2.2, 3.2) var maximum_cadence := 2.58
+@export_range(0.0, .25) var dash_cadence_gain := .14
+@export_range(1.0, 30.0) var sprint_threshold: float = 16.0
 @export_range(.01, .3) var blend_seconds: float = .08
 ## Spread opposite-foot entries over the first few physics ticks.
 @export_range(.04, .12) var stride_exit_seconds: float = .115
+@export_range(.12, .25) var roll_exit_seconds := .20
 @export_range(.01, .3) var landing_seconds: float = .105
 @export_range(.04, .2) var recovery_seconds: float = .08
 @export_range(.005, .08) var action_blend_seconds: float = .032
@@ -50,9 +55,9 @@ const PHASES: Array[StringName] = [&"Run", &"ObstacleImpact", &"ImpactRecoil",
 @export_range(.0, .04) var sole_clearance: float = .025
 
 @export_group("Running posture")
-@export_range(14.0, 30.0) var run_lean_degrees: float = 21.0
-@export_range(16.0, 32.0) var sprint_lean_degrees: float = 27.0
-@export_range(0.0, 10.0) var lane_lean_degrees: float = 7.0
+@export_range(14.0, 40.0) var run_lean_degrees: float = 31.0
+@export_range(16.0, 42.0) var sprint_lean_degrees: float = 35.5
+@export_range(0.0, 10.0) var lane_lean_degrees: float = 8.5
 @export_range(.03, .4) var posture_blend_seconds: float = .16
 @export var spine_bone: StringName = &"Spine"
 @export var head_bone: StringName = &"Head"
@@ -62,15 +67,24 @@ var stride_intensity := 0.0
 var _blend_from: Array[Quaternion] = []
 var _blend_hips: Vector3
 var _pose_blend := 1.0
+var _pose_seconds := .064
+var _roll_exit := false
+var _slide_return := false
+var _roll_legs: Array[int] = []
 var _dash_clip: StringName
+var _bypassed := false
 var _impact: StringName = &""
 var _pelvis: int
 var _hands: Vector2i
 var _spine: int
 var _head: int
-var _pitch_offset: float = 0.0
-var _bank: float = 0.0
-var _heading := 0.0
+var _posture: LocomotionPose
+var _bank: float:
+	get: return _posture.bank
+var _heading: float:
+	get: return _posture.heading
+var _plant_heading := 0.0
+var _last_contact := 0.0
 var _support_leg := -1
 var _plant := Vector3.ZERO
 var _arms: Vector2i
@@ -94,17 +108,21 @@ var _contact_remaining: float = 0.0
 var _skeleton: Skeleton3D
 var _joints: JointPose
 var _legs: Array[Vector3i] = []
+var _toes: Array[int] = []
 var _sole_probes: Array[PackedVector3Array] = []
 var _stunt_clip: StringName = &""
 var _stunt_duration: float = 0.0
 var _stunt_remaining: float = 0.0
-var _arm_cycle := -1.0
-var _arm_tracks: Dictionary = {}
+var _pace := 0.0
+var _warning := 0.0
+var dash_weight := 0.0
+var _foot_effort := 0.0
 
 
 func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority + 1
 	runner.landed.connect(_on_landed)
+	runner.hazard_bypassed.connect(func(_body: PhysicsBody3D) -> void: _bypassed = true)
 	animator.stop()
 	motion_library = motion_library.duplicate(false)
 	for name in ROLL_LIBRARY.get_animation_list():
@@ -132,29 +150,33 @@ func _ready() -> void:
 	_hands = Vector2i(_skeleton.find_bone(&"Hand.L"), _skeleton.find_bone(&"Hand.R"))
 	_spine = _skeleton.find_bone(spine_bone)
 	_head = _skeleton.find_bone(head_bone)
+	_posture = LocomotionPose.new(_skeleton, _pelvis, _spine, _head)
 	_bind_feet()
-	_bind_arm_tracks()
 	var states := STATES
 	var machine := AnimationNodeStateMachine.new()
 	for i in states.size():
 		var name := states[i]
 		var branch := AnimationNodeBlendTree.new()
+		var output := &"Clip"
 		if name == &"Run":
-			# One clock for the three in-place cycles, even when a sample has
-			# zero weight. Dash phase events never restart the planted foot.
-			var space := AnimationNodeBlendSpace1D.new()
-			space.min_space = 0.0
-			space.max_space = 2.0
-			space.sync = true
-			for index in STRIDES.size():
-				space.add_blend_point(_clip_node(STRIDES[index]), float(index), -1, STRIDES[index])
-			branch.add_node(&"Clip", space)
+			# Feed all four in-place cycles through one seek and rate.
+			# Even zero-weight inputs advance through every marker.
+			branch.add_node(output, _clip_node(&"Run"))
+			var layers: Array[StringName] = [&"Pace", &"Warning", &"Boost"]
+			for layer in layers.size():
+				var clip := STRIDES[layer + 1]
+				var mix := AnimationNodeBlend2.new()
+				mix.sync = true
+				branch.add_node(clip, _clip_node(clip))
+				branch.add_node(layers[layer], mix)
+				branch.connect_node(layers[layer], 0, output)
+				branch.connect_node(layers[layer], 1, clip)
+				output = layers[layer]
 		else:
-			# Air and ground sample one forward turn at the controller's phase.
-			branch.add_node(&"Clip", _clip_node(&"GroundRoll" if name == &"AirRollPrepare" else name))
+			branch.add_node(&"Clip", _clip_node(name))
 		branch.add_node(&"Rate", AnimationNodeTimeScale.new())
 		branch.add_node(&"Phase", AnimationNodeTimeSeek.new())
-		branch.connect_node(&"Phase", 0, &"Clip")
+		branch.connect_node(&"Phase", 0, output)
 		branch.connect_node(&"Rate", 0, &"Phase")
 		branch.connect_node(&"output", 0, &"Rate")
 		machine.add_node(name, branch, Vector2((i % 3) * 220, (i / 3) * 120))
@@ -167,17 +189,14 @@ func _ready() -> void:
 			if to.begins_with("Hit") or to == &"Stumble" or to in LANDINGS or to in [&"Recovery", &"JumpStart", &"JumpRise", &"JumpApex",
 					&"Fall", &"SlideEnter", &"SlideSustain", &"SlideExit"] or from == &"Recovery":
 				transition.xfade_time = action_blend_seconds
-			if to == &"SlideEnter":
-				transition.xfade_time = minf(blend_seconds, runner.movement.slide_entry_seconds * .4)
-			if from == &"Run" and to in [&"JumpStart", &"SlideEnter"]:
-				var limit := runner.movement.slide_entry_seconds * .55 if to == &"SlideEnter" else .10
-				transition.xfade_time = minf(stride_exit_seconds, limit)
+			if from == &"Run" and to == &"JumpStart":
+				transition.xfade_time = minf(stride_exit_seconds, .10)
 			if from == &"SlideExit":
 				transition.xfade_time = action_blend_seconds
 			if to in RECOVERIES or from in RECOVERIES or to.begins_with("Hit") or from.begins_with("Hit"):
 				transition.xfade_time = recovery_blend_seconds
 			if to == &"HitBrace":
-				transition.xfade_time = action_blend_seconds
+				transition.xfade_time = .05
 			var curve := Curve.new()
 			curve.add_point(Vector2.ZERO, 0.0, 0.0)
 			curve.add_point(Vector2.ONE, 0.0, 0.0)
@@ -193,6 +212,11 @@ func _ready() -> void:
 	tree.active = true
 	playback.start(motion)
 	tree.advance(0.0)
+	# Frame zero is a left strike. Carry that plant through the first
+	# movement tick, including when the opening starts above clip speed.
+	if _legs.size() == 2:
+		_support_leg = 0
+		_plant = _bone_pose(_legs[0].z).origin
 
 
 func _clip_node(name: StringName) -> AnimationNodeAnimation:
@@ -207,6 +231,13 @@ func begin_capture() -> void:
 	phase = &"Caught"
 	playback.travel(motion)
 	_elapsed = 0.0
+
+
+## Touchdown changes the public motion but keeps the same clip and seek.
+func _tree_node() -> StringName:
+	if is_striding():
+		return &"Run"
+	return &"GroundRoll" if motion == &"AirRollPrepare" else motion
 
 
 func _physics_process(delta: float) -> void:
@@ -230,7 +261,13 @@ func _physics_process(delta: float) -> void:
 	if runner.state == Player.State.STOPPED:
 		return
 	_elapsed += delta
-	var next := _desired_motion()
+	var speed := maxf(0.0, -runner.velocity.z)
+	# A shield or Dash grants the exception after move_and_slide has
+	# zeroed velocity. Keep this tick on the controller's running cadence.
+	if _bypassed and speed < .05 and not runner.reacting:
+		speed = runner.running_speed * runner.forward_scale * runner.stumble_scale
+	_bypassed = false
+	var next := _desired_motion(speed)
 	phase = _desired_phase()
 	if next != motion:
 		if next.begins_with("Hit"):
@@ -238,64 +275,75 @@ func _physics_process(delta: float) -> void:
 		elif next in [&"Idle", &"Run", &"Sprint", &"JumpStart", &"SlideEnter"]:
 			_reaction_recovery = false
 		if next.begins_with("Hit") or motion == &"Stumble" or next == &"Stumble" or next in LANDINGS or (
-				next in [&"SlideEnter", &"SlideExit", &"Recovery"] or motion in [&"Recovery", &"SlideExit"]):
+				next == &"Recovery" or motion == &"Recovery"):
 			_contact_remaining = maxf(blend_seconds + .04, stride_exit_seconds)
 		var blend := reaction.recovery.blend_seconds() if reaction.recovery.active else recovery_blend_seconds
 		if next in RECOVERIES or motion in RECOVERIES or next.begins_with("Hit") or motion.begins_with("Hit"):
 			_contact_remaining = maxf(_contact_remaining, blend + .02)
 		if next == &"GroundRoll":
-			_contact_remaining = .04
+			_contact_remaining = 0.0
 		if next == &"speed_vault" or motion == &"speed_vault":
 			_contact_remaining = blend_seconds + .02
 		if motion.begins_with("Slide") and next == &"JumpStart":
 			_contact_remaining = maxf(_contact_remaining, .08)
 		if next in RECOVERIES and reaction.recovery.clip_start >= 0.0:
 			_seek(next, reaction.recovery.clip_start)
-		var previous_node := &"Run" if is_striding() else motion
+		var previous_node := _tree_node()
 		motion = next
-		var node := &"Run" if is_striding() else motion
+		var node := _tree_node()
 		_elapsed = 0.0
 		if node != previous_node:
-			if node == &"Run" and previous_node in [&"speed_vault", &"LaneRedirectLeft",
-					&"ClimbOverRecovery", &"CrouchRecovery", &"SlideExit", &"Recovery"]:
-				# These animations finish on the right strike. Right redirects
-				# finish on the left strike at the beginning of the loop.
-				_seek(node, motion_library.get_animation(node).length * .5)
+			var resume := node == &"Run"
+			var roll_cancel := _roll_exit
+			_roll_exit = resume and previous_node == &"GroundRoll"
+			_slide_return = resume and previous_node == &"SlideExit"
+			if resume:
+				_match_strike(previous_node)
 			var slide_cancel := previous_node.begins_with("Slide") and node in [&"JumpStart", &"speed_vault"]
-			if slide_cancel or node in [&"AirRollPrepare", &"GroundRoll"]:
+			# Carry the actual lane bank and contact solve into the first hit.
+			var sprint_hit := previous_node == &"Run" and node.begins_with("Hit")
+			# The three slide clips share one clock. Only a handoff that
+			# leaves the authored seam needs a blend from the live pose.
+			var slide := node in SLIDES
+			var seam := (previous_node == &"SlideEnter" and node == &"SlideSustain") or (
+				previous_node == &"SlideSustain" and node == &"SlideExit" and _sustain_seam())
+			if seam:
+				playback.start(node)
+			elif slide or sprint_hit or slide_cancel or roll_cancel or resume or node == &"GroundRoll":
 				# Travel queues behind a running crossfade. Start on this physics
 				# tick and blend from the actual pose, even during slide entry.
-				if previous_node != &"AirRollPrepare":
-					_blend_hips = _skeleton.get_bone_pose_position(_pelvis)
-					for i in _blend_from.size():
-						_blend_from[i] = _skeleton.get_bone_pose_rotation(i)
-					_pose_blend = 0.0
+				_pose_seconds = .064
+				if node == &"GroundRoll":
+					_pose_seconds = runner.movement.roll_seconds * Player.TUCK_START
+				elif _roll_exit:
+					_pose_seconds = roll_exit_seconds
+				elif roll_cancel and node in [&"JumpStart", &"SlideEnter"]:
+					_pose_seconds = .10
+				elif node == &"SlideEnter":
+					_pose_seconds = runner.movement.slide_entry_seconds
+				elif slide:
+					_pose_seconds = minf(.09, runner.movement.slide_recovery_seconds * .6)
+				elif resume and previous_node == &"SlideExit":
+					_pose_seconds = .08
+				_blend_hips = _skeleton.get_bone_pose_position(_pelvis)
+				for i in _blend_from.size():
+					_blend_from[i] = _skeleton.get_bone_pose_rotation(i)
+				_pose_blend = 0.0
 				playback.start(node)
+				if resume:
+					# Consume the seek now so the next tick advances normally.
+					tree.advance(0.0)
 			else:
 				_pose_blend = 1.0
-				if previous_node == &"GroundRoll" and node == &"Run":
-					# The authored exit matches strike zero. Travel would sample it twice.
-					playback.start(node)
-				else:
-					playback.travel(node)
+				playback.travel(node)
 		if next.begins_with("Hit"):
 			tree.advance(0.0)
-	var speed := maxf(0.0, -runner.velocity.z)
 	var run_length := motion_library.get_animation(&"Run").length
-	var cycle := playback.get_current_play_position() / run_length if is_striding() else 0.0
-	playback_rate = stride_rate(speed, cycle, delta)
+	# One uninterrupted clock for the pelvis, shoulder girdle and limbs.
+	# Only the feet need to accelerate through support at higher speeds.
+	playback_rate = cadence_for(speed) * run_length
 	tree.set("parameters/Run/Rate/scale", playback_rate)
-	var intensity := intensity_for(speed)
-	if under_pressure:
-		intensity = 1.0
-	if motion.begins_with("Dash"):
-		intensity = 2.0
-	stride_intensity = move_toward(stride_intensity, intensity, delta / intensity_blend_seconds)
-	tree.set("parameters/Run/Clip/blend_position", stride_intensity)
-	tree.set("parameters/SlideEnter/Rate/scale",
-		motion_library.get_animation(&"SlideEnter").length / runner.movement.slide_entry_seconds)
-	tree.set("parameters/SlideExit/Rate/scale",
-		motion_library.get_animation(&"SlideExit").length / runner.movement.slide_recovery_seconds)
+	_blend_strides(speed, delta)
 	if motion.begins_with("Hit"):
 		var rate := motion_library.get_animation(motion).length
 		rate *= reaction.recovery.hit_rate if reaction.recovery.active else 1.0 / reaction.profile.hit_seconds
@@ -309,28 +357,47 @@ func _physics_process(delta: float) -> void:
 		tree.set("parameters/FrontFlip/Rate/scale", motion_library.get_animation(&"FrontFlip").length / _stunt_duration)
 	if runner.vault:
 		_seek(motion, runner.vault.phase * motion_library.get_animation(motion).length)
+	elif motion in SLIDES:
+		tree.set("parameters/%s/Rate/scale" % motion, 0.0)
+		_seek(motion, _slide_phase(delta) * motion_library.get_animation(motion).length)
 	elif motion in [&"AirRollPrepare", &"GroundRoll"]:
-		_seek(motion, runner.roll_progress() * motion_library.get_animation(&"GroundRoll").length)
+		_seek(&"GroundRoll", runner.roll_progress() * motion_library.get_animation(&"GroundRoll").length)
 	tree.advance(delta)
 	if _pose_blend < 1.0:
-		_pose_blend = minf(1.0, _pose_blend + delta / .064)
+		_pose_blend = minf(1.0, _pose_blend + delta / _pose_seconds)
 		var weight := smoothstep(0.0, 1.0, _pose_blend)
+		if motion == &"SlideEnter" or _slide_return:
+			# Spread a leg swap evenly across the short handoff.
+			weight = lerpf(_pose_blend, weight, .35)
+		# The lead leg has only one support window to join the live stride.
+		# Let the hips rise behind it while the shoulders finish opening.
+		var hips := smoothstep(0.0, .65, _pose_blend) if _roll_exit else weight
+		var legs := 1.0 - pow(1.0 - minf(1.0, _pose_blend / .51), 2.0) if _roll_exit else weight
 		for i in _blend_from.size():
+			var influence := hips if i == _pelvis else weight
+			if _roll_exit and i in _roll_legs:
+				influence = legs
 			var target := _skeleton.get_bone_pose_rotation(i)
-			_skeleton.set_bone_pose_rotation(i, _blend_from[i].slerp(target, weight))
-		_skeleton.set_bone_pose_position(_pelvis, _blend_hips.lerp(_skeleton.get_bone_pose_position(_pelvis), weight))
-	_drive_arms(delta, speed)
+			_skeleton.set_bone_pose_rotation(i, _blend_from[i].slerp(target, influence))
+		_skeleton.set_bone_pose_position(_pelvis, _blend_hips.lerp(_skeleton.get_bone_pose_position(_pelvis), hips))
 	_apply_posture(delta)
+	if _pose_blend >= 1.0:
+		_roll_exit = false
+		_slide_return = false
 	if reaction.recovery.active:
 		_fit_contact()
 	_stunt_remaining = maxf(0.0, _stunt_remaining - delta)
 	var lifting := motion == &"ClimbOverRecovery" and _elapsed < recovery_blend_seconds
 	# Slide-to-jump starts airborne on the takeoff tick, so keep the soles
 	# above the roof until the pose blend has lifted the trail foot.
-	var takeoff := motion == &"JumpStart" and runner.global_position.y < .45
-	if _contact_remaining > 0.0 and (runner.is_on_floor() or lifting or takeoff):
+	# The vault rig stays at roof level even after its collider lifts.
+	var takeoff := runner.vault != null or (motion == &"JumpStart" and runner.global_position.y < .45)
+	# A roll can finish well after its initial contact guard expired.
+	# Protect the whole return blend, including the new support leg.
+	var returning := (is_striding() or motion == &"GroundRoll" or motion in SLIDES) and _pose_blend < 1.0
+	if (returning or _contact_remaining > 0.0) and (runner.is_on_floor() or lifting or takeoff):
 		_keep_feet_above_floor()
-		_contact_remaining -= delta
+		_contact_remaining = maxf(0.0, _contact_remaining - delta)
 	var progress := playback.get_current_play_position() / maxf(.001, playback.get_current_length())
 	_joints.apply(motion, progress, delta)
 	_previous_state = runner.state
@@ -374,20 +441,60 @@ func _fit_contact() -> void:
 		_skeleton.set_bone_pose_position(_pelvis, pelvis)
 
 
+## Match the outgoing support foot once. The ankle is already planted
+## on the final action frame, so include the first tick of forward travel.
+func _match_strike(previous: StringName) -> void:
+	var right := previous in [&"speed_vault", &"LaneRedirectLeft", &"ClimbOverRecovery",
+		&"CrouchRecovery", &"SlideExit", &"Recovery"]
+	var ratio := _support_ratio(runner.get_real_velocity())
+	var strike := Step.SUPPORT * .5 * (1.0 - 1.0 / ratio)
+	_seek(&"Run", motion_library.get_animation(&"Run").length * (strike + (.5 if right else 0.0)))
+	if (right or previous in [&"LaneRedirectRight", &"GroundRoll"]) and _legs.size() == 2:
+		_support_leg = 1 if right else 0
+		_plant = _bone_pose(_legs[_support_leg].z).origin
+		_plant_heading = 0.0
+		_last_contact = 0.0
+
+
+func _blend_strides(speed: float, delta: float) -> void:
+	# Independent weights let the warning remain visible at top speed and
+	# let Dash fade back into the current pace or an ongoing pursuit.
+	var step := delta / intensity_blend_seconds
+	_pace = move_toward(_pace, intensity_for(speed) * .5, step)
+	_warning = move_toward(_warning, float(under_pressure), step)
+	# Use the controller's eased motion sample once. A manual cancellation
+	# can cut that sample to zero, so bound the release on the shared clock.
+	var boost := runner.dash_drive if motion.begins_with("Dash") else 0.0
+	dash_weight = move_toward(dash_weight, boost, step)
+	var pressure := smoothstep(0.0, 1.0, _warning)
+	tree.set("parameters/Run/Pace/blend_amount", _pace)
+	tree.set("parameters/Run/Warning/blend_amount", pressure)
+	tree.set("parameters/Run/Boost/blend_amount", dash_weight)
+	stride_intensity = lerpf(lerpf(_pace * 2.0, maxf(1.0, _pace * 2.0), pressure), 2.0, dash_weight)
+	# Both high-speed and pressure actions share the middle foot trajectory.
+	_foot_effort = lerpf(lerpf(_pace, 1.0, pressure), 2.0, dash_weight)
+
+
+# These are authored clip speeds, independent of tuning the gameplay base.
+const AUTHORED_SPEED := Step.STRIDE / .48
+var preview_rate := 1.0
+
+
 func intensity_for(speed: float) -> float:
-	var base_speed := runner.movement.speed
-	if base_speed <= 0.0:
-		return 0.0
-	return smoothstep(base_speed, base_speed * 2.5, speed)
+	return 2.0 * smoothstep(AUTHORED_SPEED, 23.5, speed)
 
 
 func cadence_for(speed: float) -> float:
-	var base_speed := runner.movement.speed
-	var base_cadence := base_speed / stride_metres
-	if speed <= base_speed or base_speed <= 0.0:
-		return speed / stride_metres
-	var t := smoothstep(base_speed, base_speed * 2.5, speed)
-	return lerpf(base_cadence, maximum_cadence, t)
+	var cadence := speed / stride_metres
+	if speed > AUTHORED_SPEED:
+		# Turn over quickly during launch, then take longer steps. Time
+		# Shift still plays at the exact authored metres per cycle.
+		var mix := 1.0 - exp(-.20 * (speed - AUTHORED_SPEED))
+		cadence = lerpf(AUTHORED_SPEED / stride_metres, maximum_cadence, mix)
+	# Most of the boost comes from longer flight, with a small extra
+	# turnover budget even when the normal cadence has already levelled off.
+	cadence += dash_cadence_gain * smoothstep(25.0, 42.5, speed)
+	return cadence * preview_rate
 
 
 func stride_length_for(speed: float) -> float:
@@ -395,7 +502,7 @@ func stride_length_for(speed: float) -> float:
 	return speed / cadence if cadence > .001 else stride_metres
 
 
-## Keep the authored plant locked to travel. Above the base pace, lengthen
+## The catcher uses a plain AnimationPlayer without the ankle solver. Lengthen
 ## the stride and spend the extra cycle time in flight instead of racing
 ## the arms and legs together.
 func stride_rate(speed: float, cycle: float, delta: float) -> float:
@@ -485,141 +592,141 @@ func is_striding() -> bool:
 	return motion == &"Run" or motion == &"Sprint" or motion.begins_with("Dash")
 
 
-func _bind_arm_tracks() -> void:
-	_arm_tracks.clear()
-	for clip_name in STRIDES:
-		var clip := motion_library.get_animation(clip_name)
-		var tracks := {}
-		for track in clip.get_track_count():
-			if clip.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-				continue
-			var bone := String(clip.track_get_path(track).get_subname(0))
-			if bone.begins_with("UpperArm") or bone.begins_with("Forearm") or bone.begins_with("Hand"):
-				tracks[bone] = track
-		_arm_tracks[clip_name] = tracks
-
-
-func _clip_arm_rotation(clip_name: StringName, bone: String, time: float) -> Quaternion:
-	var clip := motion_library.get_animation(clip_name)
-	var tracks: Dictionary = _arm_tracks.get(clip_name, {})
-	if not tracks.has(bone):
-		return _skeleton.get_bone_pose_rotation(_skeleton.find_bone(bone))
-	return clip.rotation_track_interpolate(int(tracks[bone]), time)
-
-
-func _blended_arm_rotation(bone: String, time: float) -> Quaternion:
-	if stride_intensity <= 1.0:
-		return _clip_arm_rotation(&"Run", bone, time).slerp(
-			_clip_arm_rotation(&"Sprint", bone, time), stride_intensity)
-	return _clip_arm_rotation(&"Sprint", bone, time).slerp(
-		_clip_arm_rotation(&"DashSprint", bone, time), stride_intensity - 1.0)
-
-
-## Keep the arm pump on the capped cadence. Contact still speeds the legs
-## so the planted foot can lock, without whipping the hands through the same spike.
-func _drive_arms(delta: float, speed: float) -> void:
-	if not is_striding() or runner.reacting or speed <= 0.0:
-		_arm_cycle = -1.0
-		return
-	var length := motion_library.get_animation(&"Run").length
-	var cycle := playback.get_current_play_position() / length
-	if _arm_cycle < 0.0:
-		_arm_cycle = cycle
-	else:
-		_arm_cycle = fposmod(_arm_cycle + cadence_for(speed) * delta, 1.0)
-		var drift := fposmod(cycle - _arm_cycle + .5, 1.0) - .5
-		if absf(drift) > .14:
-			_arm_cycle = fposmod(_arm_cycle + drift * .12, 1.0)
-	var time := _arm_cycle * length
-	for bone in ["UpperArm.L", "Forearm.L", "Hand.L", "UpperArm.R", "Forearm.R", "Hand.R"]:
-		var index := _skeleton.find_bone(bone)
-		if index >= 0:
-			_skeleton.set_bone_pose_rotation(index, _blended_arm_rotation(bone, time))
-
-
 func _apply_posture(delta: float) -> void:
-	if _spine < 0 or _head < 0:
-		return
+	var running := is_striding() and not runner.reacting
+	var jumping := motion in [&"JumpStart", &"JumpRise", &"JumpApex", &"Fall"]
 	var pitch := 0.0
-	var bank := 0.0
-	var heading := 0.0
-	var running := is_striding()
 	if running:
-		var drive := clampf(stride_intensity, 0.0, 1.0)
-		pitch = (sprint_lean_degrees - run_lean_degrees) * drive
-		if stride_intensity > 1.0:
-			pitch += 1.6 * (stride_intensity - 1.0)
+		# Preserve the authored warning and Dash accents when tuning lean.
+		pitch = lerpf(run_lean_degrees - 31.0, sprint_lean_degrees - 35.5, _pace) / .78
 	var travel := runner.get_real_velocity()
-	if not runner.reacting and (running or motion in [
-			&"JumpStart", &"JumpRise", &"JumpApex", &"Fall"]):
-		var pace := runner.movement.lane_pace(runner.lane_width)
-		var direction := clampf(travel.x / pace, -1.0, 1.0)
-		bank = lane_lean_degrees * direction * (1.0 if running else .32)
-		if running:
-			heading = clampf(atan2(-travel.x, maxf(.1, -travel.z)), -.52, .52)
-	var weight := 1.0 - exp(-3.0 * delta / posture_blend_seconds)
-	_pitch_offset = lerpf(_pitch_offset, pitch, weight)
-	_bank = lerpf(_bank, bank, weight)
-	_heading = lerpf(_heading, heading, weight)
-	if not running or runner.reacting:
+	var sliding := motion.begins_with("Slide")
+	var rolling := motion in [&"AirRollPrepare", &"GroundRoll"]
+	var influence := 0.0
+	if running:
+		influence = 1.0
+	elif jumping:
+		influence = .38
+	elif sliding or rolling or runner.vault:
+		influence = .24
+	_posture.advance(travel, delta, runner.movement.lane_pace(runner.lane_width),
+		posture_blend_seconds, lane_lean_degrees, pitch, influence)
+	if not running:
 		_support_leg = -1
-	# A slide has a planted palm. Banking it would push the hand below the roof.
-	if runner.reacting or motion.begins_with("Slide") or motion in [&"AirRollPrepare", &"GroundRoll"]:
+	if runner.reacting or (influence == 0.0 and motion not in LANDINGS):
 		return
-	# Local +Z faces up the course. Turn the stride into the diagonal, then
-	# counter-rotate the shoulders and keep the gaze level. The original
-	# cycle supplies foot contact, knee flexion and opposing arm swing.
-	# Plant the support foot even on a straight stride so travel cannot skate.
-	var gaze := _bone_pose(_head).basis.get_rotation_quaternion()
-	var spine := _bone_pose(_spine).basis.get_rotation_quaternion()
+	var weight := smoothstep(0.0, 1.0, _pose_blend)
+	var cycle := playback.get_current_play_position() / maxf(.001, playback.get_current_length())
+	# During contact, steer in the roof plane. Release the bank before
+	# the palm touches down, and give the vault its authored hand position.
+	var free := 1.0
+	if sliding or rolling:
+		free = 0.0
+	elif runner.vault:
+		free = 1.0 - smoothstep(.0, .18, cycle) + smoothstep(.81, 1.0, cycle)
+		weight *= free
+	elif motion in LANDINGS:
+		weight *= 1.0 - smoothstep(0.0, blend_seconds, _elapsed)
+	if weight > 0.0:
+		_posture.apply(cycle, weight, free, running, stride_intensity)
 	if running:
-		var hips := _bone_pose(_pelvis).basis.get_rotation_quaternion()
-		_set_bone_rotation(_pelvis, Quaternion(Vector3.UP, _heading) * hips)
-		_plant_step(travel)
-	if absf(_pitch_offset) + absf(_bank) + absf(_heading) < .001:
-		return
-	var roll := Quaternion(Vector3.BACK, deg_to_rad(_bank))
-	var yaw := Quaternion(Vector3.UP, _heading * .25)
-	_set_bone_rotation(_spine, roll * yaw * Quaternion(Vector3.RIGHT, deg_to_rad(_pitch_offset)) * spine)
-	if running:
-		var balance := Quaternion(Vector3.BACK, deg_to_rad(-_bank * 1.6))
-		_set_bone_rotation(_arms.x, balance * _bone_pose(_arms.x).basis.get_rotation_quaternion())
-		_set_bone_rotation(_arms.y, balance * _bone_pose(_arms.y).basis.get_rotation_quaternion())
-	_set_bone_rotation(_head, gaze)
+		_plant_step(travel, cycle, weight)
 
 
-## Strike left at 0 and right at 0.5. Lead the ankle into
-## contact, then subtract actual travel until toe-off. Keeping the anchor in
-## model space avoids drift when the course origin is rebased.
-func _plant_step(travel: Vector3) -> void:
-	if _legs.size() != 2 or playback.get_current_length() <= .0:
+## Diagonal travel shortens support without changing the cycle clock.
+func _support_ratio(travel: Vector3) -> float:
+	var cadence := cadence_for(maxf(0.0, -travel.z))
+	if cadence <= .001:
+		return 1.0
+	return maxf(1.0, Vector2(travel.x, travel.z).length() / (cadence * Step.STRIDE))
+
+
+## The two half-steps share a cadence, but the swinging knee must not
+## accelerate when the opposite foot plants. Retime only the ankle near
+## its own contact, preserving the clip's toe roll and the rig lengths.
+func _plant_step(travel: Vector3, cycle: float, weight: float) -> void:
+	if _legs.size() != 2 or playback.get_current_length() <= 0.0:
 		return
-	var cycle := playback.get_current_play_position() / playback.get_current_length() + .00001
-	var leg := 1 if cycle >= .35 and cycle < .85 else 0
-	var t := fposmod(cycle + .15, .5) - .15
-	if t < .0 or t >= .21:
-		_support_leg = -1
-	if t < -.10 or t >= .21:
-		return
-	var bones := _legs[leg]
-	var foot := _bone_pose(bones.z)
-	var target := foot.origin
-	var planting := leg != _support_leg and t >= 0.0
-	if leg != _support_leg:
-		var straight := Quaternion(Vector3.UP, -_heading) * foot.origin
-		var slope := clampf(-travel.x / maxf(1.0, -travel.z), -.9, .9)
-		straight.x += slope * straight.z
-		target = target.lerp(straight, smoothstep(-.10, .0, t))
-	else:
-		_plant -= _skeleton.global_basis.inverse() * runner.get_position_delta()
-		target = target.lerp(_plant, 1.0 - smoothstep(.125, .21, t))
-	target.y = foot.origin.y
-	# Release an unreachable plant on abrupt reversals, without stretching.
-	var correction := (target - foot.origin).limit_length(.19)
-	_place_ankle(bones, foot, foot.origin + correction)
-	if planting:
-		_plant = _bone_pose(bones.z).origin
-		_support_leg = leg
+	var ratio := _support_ratio(travel)
+	var turn := Quaternion(Vector3.UP, _heading * weight)
+	for leg in 2:
+		var phase := fposmod(cycle + .5 * leg, 1.0)
+		var t := Step.contact_phase(phase, ratio)
+		var bones := _legs[leg]
+		var foot := _bone_pose(bones.z)
+		var target := foot.origin
+		if ratio > 1.0001 and not is_equal_approx(phase, t):
+			var offset := (Step.power_step(t, _foot_effort) - Step.power_step(phase, _foot_effort)) * weight
+			target += turn * Vector3(0.0, offset.y, offset.x)
+			var roll := deg_to_rad(offset.z)
+			foot.basis = Basis(turn * Vector3.RIGHT, roll) * foot.basis
+			var toes := _toes[leg]
+			if toes >= 0:
+				# The bake gives the toe 65% of the heel rotation.
+				var axis := foot.basis.inverse() * (turn * Vector3.RIGHT)
+				var local := _skeleton.get_bone_pose_rotation(toes)
+				_skeleton.set_bone_pose_rotation(toes, Quaternion(axis.normalized(), -.35 * roll) * local)
+		var contact := wrapf(t + .00001, -.25, .75)
+		# Seed the horizontal anchor just before touchdown. During braking
+		# the support window widens between ticks, so waiting for the first
+		# flat pose can pull the shoe past the actual displacement.
+		const APPROACH := -.012
+		if leg == _support_leg and (contact < APPROACH or contact >= .21):
+			_support_leg = -1
+		if contact >= -.10 and contact < .21:
+			var lock := smoothstep(-.10, 0.0, contact) * (1.0 - smoothstep(Step.SUPPORT, .21, contact))
+			target -= _posture.leg_shift[leg] * lock
+			var anchor: Vector3
+			if leg == _support_leg:
+				# Stop integrating ground travel at toe-off, even if it fell
+				# between physics samples. Otherwise the trailing knee snaps straight.
+				var fraction := 1.0
+				if contact > Step.SUPPORT:
+					fraction = clampf((Step.SUPPORT - _last_contact) / maxf(.00001, contact - _last_contact), 0.0, 1.0)
+				if _roll_exit and leg == 0 and _last_contact == 0.0:
+					# At high speed the first heel strike falls inside the
+					# physics step. Use only the travel up to mid-support.
+					fraction = minf(fraction, .5 * Step.SUPPORT / maxf(.001, contact))
+				_plant -= _skeleton.global_basis.inverse() * runner.get_position_delta() * fraction
+				anchor = _plant
+				foot.basis = Basis(Vector3.UP, (_plant_heading - _heading * weight) * lock) * foot.basis
+			else:
+				var lead := (_posture.approach_yaw(travel) - _heading) * weight
+				anchor = Quaternion(Vector3.UP, lead) * target
+			anchor.y = target.y
+			# The two-bone solve clamps to the actual reach of this leg.
+			target = target.lerp(anchor, lock)
+		if not target.is_equal_approx(foot.origin) or _support_leg == leg:
+			_place_ankle(bones, foot, target)
+		if contact >= APPROACH and contact < Step.SUPPORT and leg != _support_leg:
+			_plant = _bone_pose(bones.z).origin
+			_plant_heading = _heading * weight
+			_support_leg = leg
+		if leg == _support_leg:
+			_last_contact = contact
+
+
+## Sample every slide phase from elapsed time, so no tick repeats a pose.
+func _slide_phase(delta: float) -> float:
+	var config := runner.movement
+	match motion:
+		&"SlideEnter":
+			return clampf(runner.slide_time() / config.slide_entry_seconds, 0.0, 1.0)
+		&"SlideSustain":
+			return _sustain_phase()
+	# Reach the strike on the last tick before the stride resumes.
+	var span := maxf(delta, ceili(config.slide_recovery_seconds / delta - .01) * delta)
+	return clampf((_elapsed + delta) / span, 0.0, 1.0)
+
+
+func _sustain_phase() -> float:
+	var config := runner.movement
+	return fposmod(maxf(0.0, runner.slide_time() - config.slide_entry_seconds) / config.slide_sustain_seconds, 1.0)
+
+
+func _sustain_seam() -> bool:
+	var cycle := _sustain_phase()
+	return minf(cycle, 1.0 - cycle) < .1
 
 
 func _seek(clip: StringName, seconds: float) -> void:
@@ -650,6 +757,8 @@ func _bind_feet() -> void:
 		if indices.x < 0 or indices.y < 0 or indices.z < 0:
 			continue
 		_legs.append(indices)
+		_toes.append(_skeleton.find_bone("Toes.L" if chain == 0 else "Toes.R"))
+		_roll_legs.append_array([indices.x, indices.y, indices.z, _toes.back()])
 		var foot := _skeleton.get_bone_global_rest(indices.z)
 		var points := PackedVector3Array()
 		for forward in [-foot_heel_length, foot_forward_length]:
@@ -659,12 +768,7 @@ func _bind_feet() -> void:
 
 
 func _bone_pose(index: int) -> Transform3D:
-	var pose := _skeleton.get_bone_pose(index)
-	var parent := _skeleton.get_bone_parent(index)
-	while parent >= 0:
-		pose = _skeleton.get_bone_pose(parent) * pose
-		parent = _skeleton.get_bone_parent(parent)
-	return pose
+	return _skeleton.get_bone_global_pose(index)
 
 
 func _set_bone_rotation(index: int, rotation: Quaternion) -> void:
@@ -685,6 +789,10 @@ func _keep_feet_above_floor() -> void:
 		# The impact clips already have grounded support keys. Keep the
 		# larger transition margin for ordinary slide crossfades.
 		var clearance := minf(sole_clearance, .007) if _reaction_recovery and motion != &"ClimbOverRecovery" else sole_clearance
+		if is_striding():
+			clearance = minf(clearance, .003)
+		elif motion in SLIDES:
+			clearance = minf(clearance, .012)
 		if minimum >= clearance:
 			continue
 		var ankle := foot.origin + Vector3.UP * (clearance - minimum)
@@ -737,7 +845,7 @@ func _on_landed(speed: float) -> void:
 ## 5 Slide
 ## 6 Stumble, slide exit, landing and Recovery tails, in that order
 ## 7 Idle, Run, Sprint
-func _desired_motion() -> StringName:
+func _desired_motion(speed: float) -> StringName:
 	if runner.vault:
 		_impact = &""
 		return &"speed_vault"
@@ -782,7 +890,7 @@ func _desired_motion() -> StringName:
 	if runner.state == Player.State.SLIDING:
 		if _previous_state != Player.State.SLIDING:
 			return &"SlideEnter"
-		if motion == &"SlideEnter" and _elapsed < runner.movement.slide_entry_seconds:
+		if motion == &"SlideEnter" and runner.slide_time() <= runner.movement.slide_entry_seconds + .0001:
 			return &"SlideEnter"
 		return &"SlideSustain"
 	if motion in [&"HitHeavy", &"HitSideRight", &"HitSideLeft"]:
@@ -796,7 +904,7 @@ func _desired_motion() -> StringName:
 	if _previous_state == Player.State.SLIDING or motion == &"HitSlide":
 		return &"SlideExit"
 	if motion == &"SlideExit":
-		if _elapsed < runner.movement.slide_recovery_seconds:
+		if _elapsed < runner.movement.slide_recovery_seconds - .0001:
 			return motion
 		if _reaction_recovery:
 			return &"Recovery"
@@ -804,11 +912,11 @@ func _desired_motion() -> StringName:
 		return motion if _elapsed < landing_seconds else &"Recovery"
 	if motion == &"Recovery" and _elapsed < recovery_seconds:
 		return motion
-	if -runner.velocity.z < .05:
+	if speed < .05:
 		return &"Idle"
 	# Hysteresis avoids toggling near the sprint threshold. Ignore lane velocity.
 	var threshold := sprint_threshold - .5 if motion == &"Sprint" else sprint_threshold
-	return &"Sprint" if -runner.velocity.z >= threshold else &"Run"
+	return &"Sprint" if speed >= threshold else &"Run"
 
 
 func _desired_phase() -> StringName:

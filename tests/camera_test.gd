@@ -34,7 +34,7 @@ func _check(valid: bool, message: String) -> void:
 func _frames(count: int) -> void:
 	for i in count:
 		await physics_frame
-		_check(absf(camera.fov - previous_fov) < .3, "FOV changes gradually in " + label)
+		_check(absf(camera.fov - previous_fov) < (.75 if label == "Phantom Dash" else .3), "FOV changes gradually in " + label)
 		previous_fov = camera.fov
 		tick += 1
 		if sampling and tick % 4 == 0:
@@ -170,12 +170,31 @@ func _run() -> void:
 		await _frames(10)
 		_check(parkour.activate(0), "Start boost for camera test")
 		await _frames(75)
+		label = "Phantom Dash"
+		player.difficulty_scale = game.difficulty.config.maximum_speed / player.movement.speed
+		await _frames(80)
+		var cruise := camera.fov
+		parkour.cooldowns.fill(0.0)
+		parkour.energy = 100
+		_check(parkour.activate(1), "Dash at speed cap")
+		await _frames(14)
+		player.command(&"move_left")
+		await _frames(14)
+		_check(camera.fov > cruise + 5 and camera.fov < cruise + 10, "Additional Dash field of view")
+		_check(camera.position.z - player.position.z > camera.profile.camera_distance + .15
+			and camera.position.y < camera.profile.camera_height + camera.profile.fast_height - .06,
+			"Lower, wider chase at peak speed")
+		player.command(&"move_right")
+		await _frames(50)
+		_check(absf(camera.fov - cruise) < .15, "Return to normal speed lens")
+		player.difficulty_scale = 1.0
+		await _frames(90)
 		print("Framing checks completed at ", aspect)
 	print("Sampled running height as a fraction of the viewport: ", run_height)
 	_check(run_height.x > .32 and run_height.y < .46, "Close portrait framing")
 	label = "steady chase"
 	player.command(&"move_left")
-	for scale: float in [1.0, 2.5]:
+	for scale: float in [1.0, game.difficulty.config.maximum_speed / player.movement.speed]:
 		player.difficulty_scale = scale
 		await _frames(90)
 		var low := Vector3(INF, INF, INF)
@@ -186,7 +205,10 @@ func _run() -> void:
 			low = low.min(sample)
 			high = high.max(sample)
 		print("Camera peak-to-peak at ", player.running_speed, " m/s (x, y, roll degrees): ", high - low)
-		_check((high - low).length() < .001, "No footfall wobble at %.1f m/s" % player.running_speed)
+		var excursion := high - low
+		_check(excursion.x > .008 and excursion.x <= 2.0 * camera.profile.stride_sway
+			and excursion.y > .001 and excursion.y <= 2.0 * camera.profile.stride_bob
+			and is_zero_approx(excursion.z), "Subtle stride translation with a level horizon")
 	player.difficulty_scale = 1.0
 	await _frames(90)
 	var still := Vector3(player.position.x, camera.profile.camera_height, player.position.z + camera.profile.camera_distance)

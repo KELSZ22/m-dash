@@ -4,3 +4,22 @@
 
 [resource]
 script = ExtResource("1")
+forward_response = 18.0
+horizontal_response = 25.0
+stride_sway = 0.012
+stride_bob = 0.004
+camera_distance = 2.72
+downward_tilt = 16.5
+camera_height = 1.99
+base_fov = 75.0
+speed_fov_increase = 4.0
+cruising_speed = 14.0
+maximum_fov_speed = 25.0
+fast_height = 0.16
+fast_tilt = 2.6
+maximum_lateral_offset = 0.24
+jump_tracking = 0.25
+slide_drop = 0.22
+slide_pullback = 0.22
+slide_tilt_relief = 1.5
+slide_response_seconds = 0.16

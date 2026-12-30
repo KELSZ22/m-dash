@@ -469,7 +469,7 @@ func _bake(name: StringName, seconds: float, loop: bool) -> void:
 		sample_rate = 60.0
 	elif name in [&"SlideEnter", &"SlideExit", &"GroundRoll"]:
 		sample_rate = 240.0
-	var frames := 128 if name in [&"Run", &"Sprint", &"DashSprint"] else ceili(seconds * sample_rate)
+	var frames := 128 if name in [&"Run", &"Sprint", &"PressureSprint", &"DashSprint"] else ceili(seconds * sample_rate)
 	for i in range(1, skeleton.get_bone_count()):
 		var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 		clip.track_set_path(track, NodePath("Athlete/Skeleton3D:" + skeleton.get_bone_name(i)))

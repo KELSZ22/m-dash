@@ -35,7 +35,7 @@ func _run() -> void:
 		var chunk := game.course.chunks[row]
 		if game.runner.lane != chunk.row.lane:
 			game.runner.command(&"move_left" if game.runner.lane > chunk.row.lane else &"move_right")
-		if game.runner.position.z < chunk.position.z - 6:
+		if game.runner.position.z < chunk.position.z - chunk.ROW_OFFSET - 2.0:
 			row += 1
 		if game.coins == 15:
 			break

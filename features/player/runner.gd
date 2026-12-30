@@ -22,6 +22,10 @@ var flipping := false
 var stumble_scale: float = 1.0
 var forward_scale: float = 1.0
 var difficulty_scale := 1.0
+var phasing := false
+var dash_peak_scale := 1.0
+var dash_drive := 0.0
+var _phase_hit := KinematicCollision3D.new()
 var running_speed: float:
 	get:
 		return movement.speed * difficulty_scale
@@ -37,9 +41,11 @@ var _passed: Array[PhysicsBody3D] = []
 var lane: int = 0
 var state: State = State.RUNNING
 var _remaining: float = 0.0
+var _slide_time := 0.0
+var _slide_extension := 0.0
 # The skinned roll fits the slide box throughout this interval.
-const TUCK_START := .17
-const TUCK_END := .64
+const TUCK_START := .20
+const TUCK_END := .76
 var _roll_phase := 0.0
 var _roll_probe := PhysicsShapeQueryParameters3D.new()
 var _low_query := PhysicsShapeQueryParameters3D.new()
@@ -128,12 +134,20 @@ func _physics_process(delta: float) -> void:
 		_advance_roll(delta)
 	elif state == State.SLIDING:
 		_remaining -= delta
+		_slide_time += delta
 		if not is_on_floor():
 			_set_state(State.AIRBORNE)
 		else:
 			# Honour a live buffer on the clearance tick before the timer expires.
 			var jump := not reacting and not guided and (_action == &"jump" or _slide_jump_left > 0.0)
-			if (_remaining <= 0.0 or jump) and can_stand():
+			var expired := _remaining <= .0001
+			if expired and not jump and _slide_extension > 0.0 and not reacting and not guided:
+				# Look across the distance this velocity covers before the body rises.
+				var ahead := running_speed * forward_scale * stumble_scale * _slide_extension
+				if _roll_clearance_distance(ahead) > 0.0:
+					expired = false
+					_slide_extension = maxf(0.0, _slide_extension - delta)
+			if (expired or jump) and can_stand():
 				_set_state(State.RUNNING)
 				if jump:
 					# Only the original input tick retains _fresh_jump for vault timing.
@@ -154,11 +168,15 @@ func _physics_process(delta: float) -> void:
 				velocity.y = movement.jump_speed
 				_set_state(State.AIRBORNE)
 		elif _action == &"slide":
-			_remaining = maxf(movement.slide_seconds, movement.slide_entry_seconds)
+			_remaining = movement.slide_seconds - delta
+			_slide_time = delta
+			_slide_extension = movement.slide_lookahead_seconds
 			_set_state(State.SLIDING)
 	_action = &""
 	_fresh_jump = false
 	velocity.x = guide.x if guided else _lane_velocity(delta)
+	# Latch the weight used for this move before Parkour prepares the next.
+	dash_drive = clampf((forward_scale - 1.0) / (dash_peak_scale - 1.0), 0.0, 1.0) if dash_peak_scale > 1.0 else 0.0
 	velocity.z = -running_speed * forward_scale * stumble_scale
 	if guided:
 		velocity.z = guide.z
@@ -177,6 +195,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = guide.y
 	else:
 		velocity.y -= movement.gravity * delta
+	if phasing:
+		_phase_through_hazards(velocity * delta)
 	var impact_speed := maxf(0.0, -velocity.y)
 	move_and_slide()
 	for index in get_slide_collision_count():
@@ -228,21 +248,21 @@ func roll_progress() -> float:
 func _advance_roll(delta: float) -> void:
 	# A single clock across touchdown. Travel comes exclusively from move_and_slide.
 	var step := delta / movement.roll_seconds
-	if _roll_phase >= TUCK_START and _roll_phase < TUCK_END:
-		var span := TUCK_END - TUCK_START
-		var speed := maxf(.01, -velocity.z)
-		# Bound cadence at Extreme and leave enough samples for one turn at 30 FPS.
-		var duration := clampf(movement.roll_metres / speed, .14, movement.roll_seconds * span)
-		step = delta * span / duration
-		if not sliding.disabled:
-			var remaining := TUCK_END - _roll_phase
-			var travel := speed * delta
-			var room := _roll_clearance_distance(remaining * travel / step)
-			if room > 0:
-				step = minf(step, remaining * travel / (room + travel))
-			if step >= remaining and not can_stand():
-				step = remaining * .5
+	if not sliding.disabled:
+		# Extra clearance can lengthen the tuck, never speed up the turn.
+		# Include one physics step for the switch before move_and_slide.
+		var remaining := TUCK_END - _roll_phase
+		var travel := running_speed * forward_scale * stumble_scale * delta
+		var room := _roll_clearance_distance(remaining * travel / step)
+		if room > 0.0:
+			step = minf(step, remaining * travel / (room + travel))
+		if step >= remaining and not can_stand():
+			step = 0.0
 	_roll_phase = minf(1.0, _roll_phase + step)
+	if is_equal_approx(_roll_phase, TUCK_START):
+		_roll_phase = TUCK_START
+	elif is_equal_approx(_roll_phase, 1.0):
+		_roll_phase = 1.0
 	if _roll_phase >= TUCK_START and _roll_phase < TUCK_END and sliding.disabled:
 		# The slide box is longer. Expanding inside a wall would cause depenetration.
 		_low_query.transform = sliding.global_transform
@@ -286,6 +306,12 @@ func _roll_clearance_distance(ahead: float) -> float:
 func interrupt_slide(seconds: float) -> void:
 	if state == State.SLIDING:
 		_remaining = seconds
+		_slide_extension = 0.0
+
+
+## Seconds spent in the low profile, including the entry tick.
+func slide_time() -> float:
+	return _slide_time
 
 
 ## A positive height swaps in the recovery shape. Zero keeps the current state.
@@ -344,6 +370,22 @@ func release_hazard(body: PhysicsBody3D) -> void:
 	pass_hazard(body)
 	body.hide()
 	body.collision_layer = 0
+
+
+## Register the same exceptions before move_and_slide clips the step at
+## the wall. A diagonal sweep can touch both obstacles in a single row.
+func _phase_through_hazards(motion: Vector3) -> void:
+	if is_on_floor():
+		motion.y = maxf(0, motion.y)
+	for i in 2:
+		if not test_move(global_transform, motion, _phase_hit, safe_margin):
+			return
+		var body := _phase_hit.get_collider() as PhysicsBody3D
+		if not body or not body.is_in_group(&"hazard") or _passed.has(body):
+			return
+		hazard_contact.emit(body)
+		if not _passed.has(body):
+			return
 
 
 func pass_hazard(body: PhysicsBody3D) -> void:

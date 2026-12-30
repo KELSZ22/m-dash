@@ -121,6 +121,8 @@ func _physics_process(delta: float) -> void:
 			animator.speed_scale = visual.stride_rate(speed, cycle, delta)
 		&"SlideEnter":
 			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_entry_seconds
+		&"SlideSustain":
+			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_sustain_seconds
 		&"SlideExit":
 			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_recovery_seconds
 		_:
@@ -217,7 +219,7 @@ func _follow_trail() -> void:
 	_trail[_write] = Vector3(point.x, visual.global_position.y, _distance)
 	if runner.vault or visual.motion in [&"AirRollPrepare", &"GroundRoll"]:
 		_pose_times[_write] = visual.playback.get_current_play_position()
-	_clips[_write] = visual.motion
+	_clips[_write] = &"GroundRoll" if visual.motion == &"AirRollPrepare" else visual.motion
 	var reach := gap + .42
 	var trail_distance := _distance - reach
 	while _read != _write and _trail[(_read + 1) % SAMPLES].z <= trail_distance:
@@ -239,7 +241,7 @@ func _follow_trail() -> void:
 		# happened. Join the climb or crouch at its crossing pose.
 		if clip in [&"ClimbOverRecovery", &"CrouchRecovery"]:
 			animator.seek(.15, true)
-	if clip in [&"speed_vault", &"AirRollPrepare", &"GroundRoll"] and presence != Presence.CAPTURE:
+	if clip in [&"speed_vault", &"GroundRoll"] and presence != Presence.CAPTURE:
 		animator.seek(_pose_times[_read], true)
 	# Stay off the runner's shoulder so both silhouettes remain readable.
 	var offset := lerpf(.36, .65, gap / maxf(.01, config.warning_distance))

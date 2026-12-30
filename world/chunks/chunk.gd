@@ -1,6 +1,6 @@
 extends Node3D
 
-const ROW_OFFSET := 4.0
+const ROW_OFFSET := 8.0
 const Planner = preload("route_planner.gd")
 const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
 const Profile = preload("course_profile.gd")
@@ -47,12 +47,12 @@ func populate(plan: Planner.Row) -> void:
 			obstacle.position = Vector3((index - 1) * Profile.SPACING, 0, -ROW_OFFSET)
 			if kind == 1:
 				var zone := obstacle.get_node("PerfectJumpZone") as Zone
-				zone.set_pace(row.pace)
+				zone.set_pace(row.speed / Zone.REFERENCE_SPEED)
 			obstacle.collision_layer = 2
 			obstacle.show()
 			slot += 1
 		var coin := coins[index]
-		coin.position = Vector3(row.lane * Profile.SPACING, 0.8, 2 - 3 * index)
+		coin.position = Vector3(row.lane * Profile.SPACING, 0.8, 6.0 - ROW_OFFSET - 3 * index)
 		coin.show()
 		coin.get_node("Disc").show()
 		coin.monitoring = true

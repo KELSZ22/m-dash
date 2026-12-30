@@ -124,6 +124,7 @@ func _mesh_floor() -> float:
 
 func _perfect(distance: float) -> void:
 	await _start()
+	distance *= runner.running_speed / 10.0
 	var hurdle := _obstacle(distance)
 	controller.reward_style(5)
 	var start := runner.position.z
@@ -131,7 +132,7 @@ func _perfect(distance: float) -> void:
 	var previous := 0.0
 	for tick in range(1, 37):
 		await physics_frame
-		_check(absf(start - runner.position.z - tick / 6.0) < .003, "Constant forward pace")
+		_check(absf(start - runner.position.z - tick * runner.running_speed / 60.0) < .003, "Constant forward pace")
 		if tick < 36:
 			_check(runner.vault != null and visual.motion == &"speed_vault", "Vault state at %d" % tick)
 			_check(visual.playback.get_current_play_position() > previous, "Continuous pose progression")
@@ -150,7 +151,7 @@ func _ordinary_jumps() -> void:
 	for reason: String in ["early", "late", "lane", "wall", "disabled", "unmarked", "pooled", "buffered", "dash"]:
 		await _start()
 		var distance := 4.21 if reason == "early" else (2.19 if reason == "late" else 3.2)
-		var body := _obstacle(distance, 1 if reason == "lane" else 0, WALL if reason == "wall" else HURDLE)
+		var body := _obstacle(distance * runner.running_speed / 10.0, 1 if reason == "lane" else 0, WALL if reason == "wall" else HURDLE)
 		match reason:
 			"disabled":
 				controller.speed_vault.available = false
@@ -171,17 +172,17 @@ func _ordinary_jumps() -> void:
 		await _frames(42)
 		_check(not transitions.has(Player.State.SPEED_VAULT) and awards == 0, "No retroactive vault " + reason)
 	await _start()
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	await _frames(21)
 	_check(catcher.warning_active() and runner.reacting and awards == 0, "No press retains impact")
 	await _start()
-	_obstacle(3.2)
-	_obstacle(4.5, 0, WALL)
+	_obstacle(.32 * runner.running_speed)
+	_obstacle(.45 * runner.running_speed, 0, WALL)
 	runner.command(&"jump")
 	await _frames(36)
 	_check(not runner.vault and catcher.warning_active() and awards == 0, "Another hazard interrupts the vault")
 	await _start()
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(4)
 	runner.stop()
@@ -191,8 +192,8 @@ func _ordinary_jumps() -> void:
 
 func _consecutive() -> void:
 	await _start()
-	_obstacle(3.2)
-	_obstacle(11.2)
+	_obstacle(.32 * runner.running_speed)
+	_obstacle(1.12 * runner.running_speed)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_SPACE
 	key.pressed = true
@@ -215,19 +216,19 @@ func _consecutive() -> void:
 	controller.speed_vault.combo_contribution = 2
 	controller.speed_vault.style_points = 80
 	controller.speed_vault.duration = .7
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(40)
 	_check(runner.vault != null and awards == 0, "Custom duration")
 	await _frames(8)
 	_check(controller.score.combo == 2 and controller.score.points == 80, "Configured reward")
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await physics_frame
 	_check(runner.state == Player.State.AIRBORNE and controller.vault_cooldown > 0, "Cooldown fallback")
 	await _frames(52)
 	_check(controller.vault_cooldown == 0, "Cooldown expires")
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(44)
 	_check(awards == 2, "Skill reusable after cooldown")
@@ -242,7 +243,7 @@ func _pooled_hurdle() -> void:
 	runner.command(&"move_right")
 	for tick in 60:
 		await physics_frame
-		if -runner.position.z >= 8.8:
+		if runner.position.z - chunk.hazards[2].global_position.z <= .32 * runner.running_speed:
 			break
 	_check(is_equal_approx(runner.position.x, runner.lane_width), "Approach in right lane")
 	runner.command(&"jump")
@@ -326,21 +327,21 @@ func _slide_cancel(at: float, buffered: bool) -> void:
 
 func _warning() -> void:
 	await _start()
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	await _frames(100)
 	_check(catcher.warning_active() and not runner.reacting, "Recovered movement with warning")
 	var progress := catcher.recovery_progress
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(38)
 	_check(awards == 1 and catcher.warning_active() and catcher.config.recovery_distance == 100.0 and
-		absf(catcher.recovery_progress - progress - 38.0 / 6.0) < .01, "Only actual travel counts toward 100 m")
+		absf(catcher.recovery_progress - progress - 38.0 * runner.running_speed / 60.0) < .01, "Only actual travel counts toward 100 m")
 
 
 func _offline() -> void:
 	Raid.save_path = "user://test_speed_vault_%d.json" % Time.get_ticks_usec()
 	await _start()
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(38)
 	_check(game.loadout.flush(), "Save after vault")
@@ -349,7 +350,7 @@ func _offline() -> void:
 	_check(game.get_node("Overlay/Records").visible, "Run summary")
 	await _start()
 	_check(game.loadout.records.leaders == [60], "Only one record after two checkpoints")
-	_obstacle(3.2)
+	_obstacle(.32 * runner.running_speed)
 	runner.command(&"jump")
 	await _frames(38)
 	runner.stop()

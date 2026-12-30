@@ -11,7 +11,7 @@ class Row:
 	var lane: int = 0
 	var hazards := PackedInt32Array([-1, -1, -1])
 	var roof: int = 0
-	var pace := 1.0
+	var speed := 10.0
 
 var _profile: Profile
 var _random := RandomNumberGenerator.new()
@@ -67,7 +67,7 @@ func next() -> Row:
 	# The pool is populated ahead of the runner. A temporary slow-down must
 	# never authorize a gap that is unsafe at the arrival speed.
 	var speed := maxf(director.speed, director.speed_at(distance))
-	row.pace = speed / director.movement.speed
+	row.speed = speed
 	var gap := z - _last_hazard
 	if _last_hazard == 0.0:
 		gap += (validator.depth + validator.player_depth) * .5
