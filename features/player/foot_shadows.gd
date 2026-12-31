@@ -1,6 +1,7 @@
-## Two soft contact patches on the flat Raid roof, shared mesh, no shadow pass.
+## Two soft contact patches on the current Raid roof, shared mesh, no shadow pass.
 extends Node3D
 
+@onready var runner: CharacterBody3D = $"../Runner"
 @onready var skeleton: Skeleton3D = $"../Runner/Visual/Model/Athlete/Skeleton3D"
 var _feet: Array[int] = []
 var _patches: Array[MeshInstance3D] = []
@@ -36,8 +37,9 @@ func _physics_process(_delta: float) -> void:
 	for i in _feet.size():
 		var ankle := skeleton.global_transform * skeleton.get_bone_global_pose(_feet[i])
 		var patch := _patches[i]
-		patch.visible = ankle.origin.y < .58
+		var height := ankle.origin.y - runner.global_position.y
+		patch.visible = runner.is_on_floor() and height < .58
 		if patch.visible:
-			patch.global_position = Vector3(ankle.origin.x, .004, ankle.origin.z - .045)
+			patch.global_position = Vector3(ankle.origin.x, runner.global_position.y + .004, ankle.origin.z - .045)
 			var material := patch.material_override as StandardMaterial3D
-			material.albedo_color.a = 1.0 - smoothstep(.12, .58, ankle.origin.y)
+			material.albedo_color.a = 1.0 - smoothstep(.12, .58, height)

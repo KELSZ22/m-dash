@@ -519,14 +519,20 @@ func _interruptions() -> void:
 	await _start("Capture mid-recovery")
 	_place(HURDLE, 0, 4)
 	await _await_hit()
-	await _frames(10)
-	catcher.request_capture()
+	await _frames(21)
+	_check(recovery.active, "Still recovering before second penalty")
+	runner.get_node("Impact").penalty.emit(&"Test", 1.0)
 	await _frames(2)
 	_check(not recovery.active and not runner.guided and visual.motion == &"Caught", "Capture overrides recovery")
 	await _start("Origin shift")
+	# The streamed roof at the rebase seam may be above street level.
 	runner.position.z = -997.5
+	game.course.advance(runner.position.z)
+	for chunk in game.course.chunks:
+		if absf(chunk.position.z - runner.position.z) < game.course.profile.LENGTH * .5:
+			runner.position.y = chunk.position.y
 	await _frames(2)
-	_place(HURDLE, 0, .9)
+	_place(HURDLE, 0, .9).position.y = runner.position.y
 	scenario = "Origin shift"
 	if await _await_hit(20):
 		var body := recovery.plan.body

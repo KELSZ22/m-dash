@@ -1,6 +1,7 @@
 class_name RoutePlanner
 extends RefCounted
 
+const RAMP = preload("res://features/parkour/ramp/default_ramp.tres")
 const Profile = preload("course_profile.gd")
 const Movement = preload("res://features/player/movement_config.gd")
 
@@ -8,6 +9,10 @@ const Director = preload("res://features/difficulty/difficulty_director.gd")
 const Validator = preload("res://features/difficulty/difficulty_validator.gd")
 
 class Row:
+	var elevation := 0.0
+	var ramp_candidate := false
+	var drop := 0.0
+	var tier := 0
 	var lane: int = 0
 	var hazards := PackedInt32Array([-1, -1, -1])
 	var roof: int = 0
@@ -15,6 +20,9 @@ class Row:
 
 var _profile: Profile
 var _random := RandomNumberGenerator.new()
+var _routes := RandomNumberGenerator.new()
+var _next_ramp := 0
+var _landing_row := false
 var _previous: int = 0
 var _index: int = 0
 var director: Director
@@ -25,6 +33,8 @@ var _last_hazard := 0.0
 func _init(profile: Profile, course_seed: int, movement: Movement, difficulty: Director = null) -> void:
 	_profile = profile
 	_random.seed = course_seed
+	_routes.seed = course_seed ^ 0x4431
+	_next_ramp = RAMP.first_row if RAMP.valid() else -1
 	director = difficulty if difficulty else Director.new(movement)
 	validator = Validator.new(director)
 
@@ -68,6 +78,7 @@ func next() -> Row:
 	# never authorize a gap that is unsafe at the arrival speed.
 	var speed := maxf(director.speed, director.speed_at(distance))
 	row.speed = speed
+	row.tier = tier
 	var gap := z - _last_hazard
 	if _last_hazard == 0.0:
 		gap += (validator.depth + validator.player_depth) * .5
@@ -75,6 +86,21 @@ func next() -> Row:
 	row.roof = _random.randi_range(0, _profile.rooftops.size() - 1)
 	var first := _index == 0
 	_index += 1
+	# Reserve three hazard-free rows. The stream checks the live ability
+	# and the actual landing body before cutting the roof.
+	if _landing_row or _index == _next_ramp - 1:
+		_landing_row = false
+		director.empty += 1
+		return row
+	if _index == _next_ramp:
+		_next_ramp += maxi(4, RAMP.intervals[tier] + _routes.randi_range(-1, 1))
+		if gap - 8.0 >= director.min_spacing:
+			row.ramp_candidate = true
+			row.drop = RAMP.drops[_routes.randi_range(0, RAMP.drops.size() - 1)]
+			_landing_row = true
+			_last_hazard = z
+			director.accepted += 1
+			return row
 	if not first and _random.randf() > pattern.x:
 		director.empty += 1
 		return row

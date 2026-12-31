@@ -1,0 +1,31 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Windows"]
+code = "shader_type spatial;
+render_mode unshaded;
+varying vec3 face;
+void vertex() {
+	face = abs(NORMAL);
+}
+void fragment() {
+	vec3 haze = vec3(0.205, 0.305, 0.505);
+	float depth = smoothstep(9.0, 69.0, -VERTEX.z);
+	vec2 panes = UV * vec2(12.0, 42.0);
+	vec2 cell = abs(fract(panes) - 0.5);
+	vec2 aa = min(fwidth(panes), vec2(0.38));
+	vec2 glass = 1.0 - smoothstep(vec2(0.405, 0.29) - aa * 0.5, vec2(0.405, 0.29) + aa * 0.5, cell);
+	vec2 row = floor(panes);
+	float tint = fract(row.y * 0.371 + floor(row.x / 3.0) * 0.619);
+	float lit = step(0.82, tint) * step(0.25, fract(row.x * 0.53 + row.y * 0.177));
+	vec3 wall = mix(vec3(0.055, 0.08, 0.17), vec3(0.105, 0.15, 0.29), face.z);
+	vec3 reflection = mix(vec3(0.115, 0.2, 0.36), vec3(0.24, 0.37, 0.53), tint);
+	vec3 window = mix(reflection, vec3(0.86, 0.65, 0.41), lit);
+	vec3 facade = mix(wall, window, glass.x * glass.y * 0.84);
+	facade *= 1.0 - 0.41 * step(0.46, abs(fract(UV.x * 3.0) - 0.5));
+	facade = mix(facade, vec3(0.29, 0.55, 0.66), 1.0 - step(0.005, UV.y));
+	facade = mix(facade, vec3(0.12, 0.17, 0.31), face.y);
+	ALBEDO = mix(facade, haze, max(depth, smoothstep(0.08, 0.87, UV.y) * (1.0 - face.y)));
+}"
+
+[resource]
+shader = SubResource("Windows")

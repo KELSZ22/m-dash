@@ -45,6 +45,8 @@ func apply(motion: StringName, phase: float, delta: float) -> void:
 			&"AirRollPrepare", &"GroundRoll":
 				grip = .06 + .57 * smoothstep(.14, .36, phase) * (1.0 - smoothstep(.58, .78, phase))
 				grip += .70 * smoothstep(.84, 1.0, phase)
+			&"CinematicAirRoll":
+				grip = .24 + .59 * smoothstep(.06, .34, phase) * (1.0 - smoothstep(.62, .85, phase))
 			&"speed_vault":
 				var open := smoothstep(.18, .40, phase) * (1.0 - smoothstep(.57, .81, phase))
 				grip = lerpf(.78, .0 if side == 1 else .26, open)
@@ -53,7 +55,7 @@ func apply(motion: StringName, phase: float, delta: float) -> void:
 			&"SlideSustain", &"SlideEnter", &"SlideExit", &"HitSlide":
 				grip = .0 if side == 1 else .25
 				planted = side == 1 and _rig.get_bone_global_pose(_hands[side]).origin.y < .14
-			&"HitBrace", &"ClimbOverRecovery", &"LaneRedirectRight", &"LaneRedirectLeft":
+			&"LedgeReach", &"LedgeHang", &"LedgePull", &"HitBrace", &"ClimbOverRecovery", &"LaneRedirectRight", &"LaneRedirectLeft":
 				grip = .04
 			_:
 				if motion.begins_with("Dash"):

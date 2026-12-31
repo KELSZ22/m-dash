@@ -209,7 +209,10 @@ func _run() -> void:
 	await _reset()
 	_check(controller.activate(1), "Ready before capture")
 	await _ticks(16)
-	game.get_node("Catcher").request_capture()
+	# A first warning must follow Dash activation, which clears prior pressure.
+	game.runner.get_node("Impact").penalty.emit(&"Test", 1.0)
+	await _ticks(21)
+	game.runner.get_node("Impact").penalty.emit(&"Test", 1.0)
 	await _ticks(2)
 	_check(not controller.active and game.runner.forward_scale == 1 and visual.motion == &"Caught"
 		and game.runner.state == Controller.Player.State.STOPPED, "Catcher takes priority")

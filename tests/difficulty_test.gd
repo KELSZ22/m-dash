@@ -110,6 +110,12 @@ func _route(at: int) -> void:
 		await physics_frame
 		var stream := game.course
 		var chunk := stream.chunks[index % stream.chunks.size()]
+		if player.approach and not player.transition:
+			var left := (player.position.z - player.approach.global_position.z) / player.running_speed
+			if left < .74 and not player.phantom_dash_active:
+				game.get_node("Parkour").activate(1)
+			elif left < .10 and player.phantom_dash_active:
+				player.command(&"jump")
 		if wait <= 0 and player.lane != chunk.row.lane:
 			player.command(&"move_left" if player.lane > chunk.row.lane else &"move_right")
 		wait -= 1.0 / Engine.physics_ticks_per_second

@@ -53,7 +53,7 @@ func _pose(skeleton: Skeleton3D, index: int) -> Transform3D:
 	return pose
 
 
-func _check_framing() -> void:
+func _check_silhouette() -> void:
 	var skeleton := visual.body.get_node(visual.body.skeleton) as Skeleton3D
 	var matrices: Array[Transform3D] = []
 	var skin := visual.body.skin
@@ -86,6 +86,12 @@ func _check_framing() -> void:
 		var height := maximum.y - minimum.y
 		run_height.x = minf(run_height.x, height)
 		run_height.y = maxf(run_height.y, height)
+
+
+
+func _check_framing() -> void:
+	_check_silhouette()
+	var size := camera.get_viewport().get_visible_rect().size
 	# Check all three upcoming lane centers, including on the tallest portrait.
 	for lane in [-1, 0, 1]:
 		var ahead := Vector3(lane * game.runner.lane_width, .7, game.runner.position.z - 12.0)

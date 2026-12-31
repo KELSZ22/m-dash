@@ -36,4 +36,23 @@ extends Resource
 @export_range(.0, .04) var stride_bob: float = 0.0
 @export_range(.0, .03) var stride_sway: float = 0.0
 @export_range(.0, .75) var stride_roll_degrees: float = 0.0
-@export_range(0.0, 8.0) var warning_tilt: float = 3.5
+@export_range(0.0, 8.0) var warning_tilt: float = 7.5
+
+@export_group("Rooftop transitions")
+const Shot = preload("ramp_shot.gd")
+@export var ramp_approach := Shot.new(Vector3(1.65, .28, 15), 0, 0, 1, .4)
+@export var ramp_dash := Shot.new(Vector3(.45, -.46, 15), .71, .57, 3, .29)
+@export var launch := Shot.new(Vector3(1.03, -.73, 18), 1.22, .79, 1.5, .29)
+@export var air_roll := Shot.new(Vector3(1.03, -.85, 19), 1.46, .92, -3, .40)
+@export var landing := Shot.new(Vector3(.05, -.06, 10), .62, .78, 0, .42)
+@export var airborne := Shot.new(Vector3(.55, .70, 7), .53, .85, 0, .38)
+@export var ledge := Shot.new(Vector3(.16, .51, 2.5), .81, .94, -3, .3)
+@export var miss := Shot.new(Vector3(.25, .68, 4))
+@export var pursuit_fall := Shot.new(Vector3(2.2, 2.45, -3.5), 0, 0, 0, .33)
+@export var capture := Shot.new(Vector3(.12, .34, 1.5))
+@export var sprint_return_seconds := .46
+@export var landing_seconds := .22
+@export var transition_response := 9.0
+@export var pursuit_tracking := .56
+@export var pursuit_reach := 1.42
+@export var pursuit_pullback := 1.28

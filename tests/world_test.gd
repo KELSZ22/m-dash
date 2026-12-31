@@ -114,6 +114,7 @@ func _run() -> void:
 	if game.get_node("Catcher").state != game.get_node("Catcher").RunState.SAFE \
 			or not is_equal_approx(game.get_node("Catcher").gap, 1.1):
 		return _fail("Catcher did not reset")
+	catcher = game.get_node("Catcher")
 	var stream := game.course
 	var ids := stream.chunks.duplicate()
 	var initial_nodes := get_node_count()
@@ -121,13 +122,26 @@ func _run() -> void:
 	var peak := 0
 	var index := 0
 	var steps := 0
+	var crossings := [0, 0]
+	game.runner.ramp_completed.connect(func(_motion: RefCounted) -> void: crossings[0] += 1)
+	game.runner.ramp_missed.connect(func() -> void: crossings[1] += 1)
 	while index < ROWS:
 		await physics_frame
 		steps += 1
 		var runner := game.runner
-		if runner.state == Player.State.STOPPED or steps > ROWS * 130 or runner.position.y < -0.1:
+		var gap := catcher.position.z - runner.position.z
+		if gap > Profile.LENGTH * 3 or catcher.position.y < stream.elevation - 2.5:
+			return _fail("Catcher left the streamed course at row %d, position %s, gap %.2f" % [
+				index, catcher.position, gap])
+		if runner.state == Player.State.STOPPED or steps > ROWS * 130 or runner.position.y < stream.elevation - 2.5:
 			return _fail("Route failed at row %d, position %s" % [index, runner.position])
 		var chunk := stream.chunks[index % stream.CAPACITY]
+		if runner.approach and not runner.transition:
+			var left := (runner.position.z - runner.approach.global_position.z) / runner.running_speed
+			if left < .74 and not runner.phantom_dash_active:
+				game.get_node("Parkour").activate(1)
+			elif left < .10 and runner.phantom_dash_active:
+				runner.command(&"jump")
 		if runner.lane != chunk.row.lane:
 			runner.command(&"move_left" if runner.lane > chunk.row.lane else &"move_right")
 		if runner.position.z > chunk.position.z - chunk.ROW_OFFSET - 2.0:
@@ -148,5 +162,7 @@ func _run() -> void:
 			"/", peak, "/", OS.get_static_memory_usage())
 	if peak - baseline > 2097152:
 		return _fail("Memory increased by more than 2 MiB after warmup")
-	print("World tests passed")
+	if crossings[0] <= 0 or crossings[1] != 0:
+		return _fail("Ramp completion/misses " + str(crossings))
+	print("World tests passed, successful transitions ", crossings[0])
 	quit(0)

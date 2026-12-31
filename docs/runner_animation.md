@@ -28,13 +28,39 @@ its low collider until the recoil ends and the standing footprint clears.
 An airborne hit holds the brace during ascent and enters LandHeavy on
 confirmed ground contact. Direct hits cancel incompatible abilities.
 
-The catcher receives lost metres and gains half that distance by default.
-Clean running restores the lead after three seconds. Zero lead allows a
-tag once the runner is grounded and standing. Raid locks controls and
-checkpoints, then waits for Caught to finish before displaying Restart.
-Tag and Caught are paired poses on the existing rig. Their hands use
-authored positions without a physical constraint. In the temporary side
-camera the catcher can leave the current lane's depth range during a turn.
+## Catcher pursuit
+
+The first qualifying player penalty starts a warning. The next qualifying
+penalty during that warning stops the run. A successful Phantom Dash or
+100 m of qualifying forward travel clears pressure. Proximity and the
+catcher's own impacts never add player failures. Raid waits for Caught to
+finish before showing Restart.
+
+The catcher has its own CharacterBody3D on layer 8, a forward Area3D
+watching hazards and a manually advanced AnimationTree. Its collision
+mask includes floors (1), shared hazards (2) and passed hazards (16)
+retained for the hidden catcher.
+It samples the player's occupied lane and separation. Course pace supplies
+the baseline for its bounded acceleration. Tune the decision interval,
+lookahead, lane duration and impact penalty in
+`features/catcher/catcher_config.tres`.
+
+| Motion state | Entry and exit |
+| --- | --- |
+| INACTIVE | Hidden between warnings. The body continues along the course so a reveal needs no repositioning. |
+| PURSUIT | A warning starts or a maneuver finishes. The next lane decision, obstacle, ramp or pressure change takes priority. |
+| LANE_TRANSITION | A safe adjacent lane is selected. The catcher commits to the cut until completion or contact. |
+| OBSTACLE_RESPONSE | A live hurdle or beam enters range. A jump leads to flight, a slide ends after the beam clears. |
+| IMPACT | First contact with a solid hazard. The brace lasts for the configured impact time. |
+| RECOVERY | After impact the catcher redirects, crouches or climbs at reduced speed. The penalty expires independently of player recovery. |
+| RAMP_TRANSITION | Crossing the takeoff lead starts the launch section of the catcher's own arc. |
+| AIRBORNE | The jump or ramp launch finishes. Physical roof contact starts landing. |
+| LANDING | A short landing blend returns to pursuit or the pending pressure state. |
+| LOSING_DISTANCE | Pressure clears. Retreat ends when hidden or a new warning starts. |
+| CAPTURE | After the second qualifying penalty, the catcher finishes its approach and plays Tag within reach. Restart creates a fresh controller. |
+
+Run `tests/independent_catcher_test.gd` at fixed frame rates of 30 and 60.
+It exercises both physics rates, late contacts and maximum course pace.
 
 Run tests/impact_test.gd with the headless options below. To regenerate
 the screenshots use the same command without --headless and append

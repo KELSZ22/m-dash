@@ -4,6 +4,7 @@ const Controller = preload("res://features/parkour/parkour_controller.gd")
 @export var controller: Controller
 var _font := FontVariation.new()
 var _pop: Tween
+var _caption := ""
 
 
 func _ready() -> void:
@@ -13,9 +14,16 @@ func _ready() -> void:
 	_font.variation_transform = Transform2D(Vector2.RIGHT, Vector2(-.2, 1), Vector2.ZERO)
 	rotation = -.065
 	controller.player.vault_completed.connect(_show_reward)
+	controller.player.ramp_completed.connect(_show_ramp)
 
 
-func _show_reward() -> void:
+func _show_ramp(path: Controller.Player.RampMotion) -> void:
+	var label := "PERFECT LAUNCH" if path.outcome == Controller.Player.RampMotion.Outcome.PERFECT else "RECOVERY"
+	_show_reward("%s  +%d" % [label, path.reward()])
+
+
+func _show_reward(caption := "") -> void:
+	_caption = caption if caption else "PERFECT VAULT  +%d" % controller.speed_vault.style_points
 	if _pop:
 		_pop.kill()
 	var power := controller.speed_vault.effect_intensity
@@ -44,7 +52,7 @@ func _draw() -> void:
 		var corner := Vector2(227 + i * 18, -30)
 		draw_colored_polygon(PackedVector2Array([corner, corner + Vector2(12, 0),
 			corner + Vector2(-17, 60), corner + Vector2(-29, 60)]), flare)
-	var text := "PERFECT VAULT  +%d" % skill.style_points
+	var text := _caption
 	var origin := Vector2(-_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 37).x * .5, 13)
 	draw_string_outline(_font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 37, 7, ink)
 	draw_string(_font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 37, Color.WHITE)

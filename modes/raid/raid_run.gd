@@ -58,6 +58,7 @@ func _ready() -> void:
 		var overlay := preload("res://features/difficulty/difficulty_overlay.gd").new()
 		overlay.director = difficulty
 		overlay.player = runner
+		$Parkour.score.changed.connect(overlay._on_score)
 		$Overlay.add_child(overlay)
 	loadout.restore($Parkour.slots)
 	$Parkour.score.changed.connect(loadout.records.update)
@@ -83,7 +84,8 @@ func _ready() -> void:
 	$Runner/Visual.capture_finished.connect(_finish_capture)
 	_show_gap($Catcher.gap)
 	course.coin_collected.connect(_on_coin)
-	if not course.start(runner.movement, runner.lane_width, difficulty, runner):
+	var ramp_abilities: ParkourController = $Parkour if $Runner/Visual.supports_ramp() else null
+	if not course.start(runner.movement, runner.lane_width, difficulty, runner, ramp_abilities):
 		push_error("Invalid rooftop profile or runner spacing")
 		runner.stop()
 
@@ -95,13 +97,17 @@ func _physics_process(delta: float) -> void:
 		difficulty.advance(distance_offset - runner.position.z, -runner.get_real_velocity().z, delta)
 		_update_distance()
 		runner.difficulty_scale = difficulty.speed / runner.movement.speed
-	course.advance(runner.position.z)
+	course.advance(runner.position.z, $Catcher.position.z, $Catcher/Model.visible)
 	if runner.position.z <= -REBASE:
 		distance_offset += REBASE
-		course.rebase(REBASE)
-		runner.position.z += REBASE
-		$Catcher.position.z += REBASE
-		$FollowCamera.position.z += REBASE
+		# Bound cumulative descent at the same origin shift. Defer the
+		# vertical component during moves with absolute floor anchors.
+		var lift := -course.elevation if runner.is_on_floor() and runner.state == Player.State.RUNNING and not runner.guided and not runner.reacting else 0.0
+		var shift := Vector3(0, lift, REBASE)
+		course.rebase(REBASE, lift)
+		runner.position += shift
+		$Catcher.position += shift
+		$FollowCamera.position += shift
 
 
 func _update_distance() -> void:

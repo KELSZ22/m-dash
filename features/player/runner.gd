@@ -3,8 +3,15 @@ extends CharacterBody3D
 
 const Config = preload("movement_config.gd")
 const Vault = preload("res://features/parkour/vault_motion.gd")
+const RampMotion = preload("res://features/parkour/ramp/ramp_motion.gd")
+var approach: RampMotion.Ramp
+var transition: RampMotion
+var scripted_travel := false
+signal ramp_completed(path: RampMotion)
+signal ramp_missed
+
 enum State { RUNNING, AIRBORNE, SLIDING, STOPPED, RECOVERING, PERFECT_JUMP_DETECTED, SPEED_VAULT,
-	AIR_ROLL_PREPARE, GROUND_ROLL }
+	AIR_ROLL_PREPARE, GROUND_ROLL, RAMP }
 const NO_LANE := 99
 
 signal jump_requested
@@ -23,6 +30,7 @@ var stumble_scale: float = 1.0
 var forward_scale: float = 1.0
 var difficulty_scale := 1.0
 var phasing := false
+var phantom_dash_active := false
 var dash_peak_scale := 1.0
 var dash_drive := 0.0
 var _phase_hit := KinematicCollision3D.new()
@@ -78,7 +86,7 @@ func _ready() -> void:
 func command(action: StringName) -> void:
 	if state == State.STOPPED:
 		return
-	if guided:
+	if guided or transition:
 		_queued = action
 		_queued_left = recovery_input_buffer
 		return
@@ -127,9 +135,46 @@ func _lane_velocity(delta: float) -> float:
 	return clampf(lateral, (-lane_width - position.x) / delta, (lane_width - position.x) / delta)
 
 
+func _check_ramp(delta: float) -> void:
+	if not approach or transition or not approach.available():
+		return
+	var distance := global_position.z - approach.global_position.z
+	var result := -1
+	if _fresh_jump and state == State.RUNNING and is_on_floor() and not reacting and not guided:
+		result = RampMotion.classify(approach, distance, running_speed, phantom_dash_active)
+	if result < 0:
+		# Crossing the lip consumes the event even during a slide, an
+		# ordinary jump or a late lane change. No lane can skip the gap.
+		if distance > running_speed * forward_scale * stumble_scale * delta:
+			return
+		result = RampMotion.Outcome.MISSED
+	_action = &""
+	_queued = &""
+	transition = RampMotion.new(approach, result as RampMotion.Outcome, global_position)
+	_set_state(State.RAMP)
+
+
+func _finish_ramp() -> void:
+	var completed := transition
+	transition = null
+	_set_state(State.RUNNING)
+	landed.emit(completed.ramp.config.landing_impact)
+	if completed.outcome == RampMotion.Outcome.MISSED:
+		ramp_missed.emit()
+	else:
+		ramp_completed.emit(completed)
+	if _queued != &"" and _queued_left > 0.0:
+		command(_queued)
+		_fresh_jump = false
+	_queued = &""
+
+
 func _physics_process(delta: float) -> void:
 	if state == State.STOPPED:
 		return
+	_queued_left = maxf(0, _queued_left - delta)
+	_check_ramp(delta)
+	scripted_travel = transition != null
 	if state in [State.AIR_ROLL_PREPARE, State.GROUND_ROLL]:
 		_advance_roll(delta)
 	elif state == State.SLIDING:
@@ -189,7 +234,11 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(body):
 				remove_collision_exception_with(body)
 			_passed.remove_at(i)
-	if vault:
+	if transition:
+		var step := transition.velocity(global_position, -velocity.z, delta)
+		velocity.z = step.x
+		velocity.y = step.y
+	elif vault:
 		velocity.y = vault.advance(delta, global_position.y)
 	elif guided and not is_nan(guide.y):
 		velocity.y = guide.y
@@ -206,7 +255,8 @@ func _physics_process(delta: float) -> void:
 		if guided:
 			break
 		if body and body.is_in_group(&"hazard") and not _passed.has(body):
-			if vault:
+			if vault or transition:
+				transition = null
 				_set_state(State.AIRBORNE)
 			hazard_contact.emit(body)
 			if not _passed.has(body):
@@ -216,6 +266,10 @@ func _physics_process(delta: float) -> void:
 				elif state == State.GROUND_ROLL:
 					_set_state(State.RUNNING)
 				unprotected_hit.emit(body, hit.get_normal())
+	if transition:
+		if transition.on_destination(self):
+			_finish_ramp()
+		return
 	if vault:
 		vault.check_pass(global_position)
 		if vault.phase >= 1.0:
@@ -403,6 +457,7 @@ func can_stand() -> bool:
 
 
 func stop() -> void:
+	transition = null
 	velocity = Vector3.ZERO
 	_set_state(State.STOPPED)
 

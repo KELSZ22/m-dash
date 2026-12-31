@@ -13,6 +13,12 @@ const Visual = preload("res://features/player/runner_animation.gd")
 @export var catcher_config: CatcherConfig = DEFAULT_CATCHER
 @export var profile: Profile = preload("portrait_chase.tres")
 @export var reduced_motion := false
+var context := &"Sprint"
+var _offset := Vector3.ZERO
+var _lens := Vector3.ZERO
+var _side := 1.0
+var _landing_left := 0.0
+var _catcher: Catcher
 var _visual: Visual
 var _tilt_pace := 0.0
 var _dash := 0.0
@@ -43,6 +49,9 @@ var _hit_strength := 0.0
 var _slide_framing := 0.0
 var _slide_velocity := 0.0
 var _rolling := false
+var _ledge_focus := 0.0
+var _spread := 0.0
+var _warning_pullback := 0.0
 var _warning_time := 0.0
 var _warning_blend := 0.0
 var _bypassed: Array[PhysicsBody3D] = []
@@ -67,12 +76,14 @@ func _ready() -> void:
 		push_error("Follow camera needs a target")
 		set_physics_process(false)
 		return
+	_catcher = get_parent().get_node_or_null("Catcher") as Catcher
 	_body = target as CharacterBody3D
 	_runner = target as Player
 	if _runner:
 		_visual = _runner.get_node("Visual")
 		_runner.hazard_bypassed.connect(_on_bypass)
 		_runner.landed.connect(_on_landed)
+		_runner.ramp_completed.connect(_on_roof_contact)
 		_runner.get_node("Impact").penalty.connect(_on_penalty)
 	if profile == null:
 		profile = Profile.new()
@@ -95,6 +106,9 @@ func _ready() -> void:
 
 
 func reset_tracking() -> void:
+	_offset = Vector3.ZERO
+	_lens = Vector3.ZERO
+	_landing_left = 0.0
 	_stride = Vector3.ZERO
 	_forward_velocity = _body.velocity.z if _body else 0.0
 	if _runner and _runner.state == Player.State.RUNNING:
@@ -129,7 +143,7 @@ func _on_landed(speed: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
-	if _runner and _runner.state == Player.State.STOPPED:
+	if _runner and _runner.state == Player.State.STOPPED and not (_catcher and _catcher.caught):
 		return
 	_sync_recovery_exclude()
 	var point := target.global_position
@@ -154,8 +168,24 @@ func _physics_process(delta: float) -> void:
 		# Limit forward overshoot on deceleration so the feet stay above the HUD.
 		_anchor.z = clampf(_anchor.z, point.z - .10, point.z + .28)
 	_update_warning_blend(delta)
-	# The catcher runs just to the left. Frame both shoulders during pursuit.
-	var lateral := lerpf(point.x * profile.horizontal_tracking, point.x - .14, _warning_blend)
+	var lateral := point.x * profile.horizontal_tracking
+	if _catcher:
+		# Keep the collision sweep anchored to the runner during a drop.
+		var close := _runner and _runner.transition and _runner.transition.outcome != Player.RampMotion.Outcome.PERFECT
+		_ledge_focus = move_toward(_ledge_focus, float(close), delta * 3.0)
+		var difference := _catcher.global_position.x - point.x
+		var framing := _warning_blend * (1.0 - _ledge_focus)
+		var weight := framing * smoothstep(.2, 2.0, absf(difference))
+		_spread = lerpf(_spread, weight, _weight(9.0, delta))
+		lateral = lerpf(lateral, _catcher.global_position.x, profile.pursuit_tracking * framing)
+		# Allow a little extra depth for the reveal and a trailing recovery.
+		# Keep long separations and cinematic shots centered on the player.
+		var gap := _catcher.global_position.z - point.z
+		var extra := clampf(gap - 1.5, 0.0, 1.6) * framing
+		var wide := maxf(0.0, absf(difference) - 2.5) * framing
+		var pullback := catcher_config.camera_warning_distance_offset * _warning_blend
+		pullback += extra + profile.pursuit_pullback * _spread + wide
+		_warning_pullback = move_toward(_warning_pullback, pullback, delta * 7.2)
 	var tracking := _weight(profile.horizontal_response, delta)
 	# Carry part of the measured lateral step into the follow anchor.
 	# This keeps a fast change of direction off the hard framing limit.
@@ -175,22 +205,35 @@ func _physics_process(delta: float) -> void:
 	var sliding := _runner != null and not roll and _runner.body_height() < 1.1
 	_follow_slide(1.0 if sliding else 0.0, delta)
 	var limit := lerpf(profile.maximum_lateral_offset, minf(.145, profile.maximum_lateral_offset), _slide_framing)
+	limit = lerpf(limit, profile.pursuit_reach, _spread)
 	_anchor.x = clampf(_anchor.x, point.x - limit, point.x + limit)
 	_update_ground(point)
 	# Keep Dash independent of the ordinary pace lens, even at the speed cap.
-	var boost := _visual.dash_weight if _visual and not reduced_motion else 0.0
+	var cinematic := _runner and (_runner.approach or _runner.transition or _landing_left > 0)
+	var boost := _visual.dash_weight if _visual and not reduced_motion and not cinematic else 0.0
 	_dash = lerpf(_dash, boost, _weight(profile.dash_response, delta))
+	_blend_shot(delta)
 	var pace := smoothstep(profile.cruising_speed, profile.maximum_fov_speed, _runner.running_speed) if _runner else 0.0
-	var height := profile.camera_height + profile.fast_height * pace + catcher_config.camera_warning_height_offset * _warning_blend
-	var distance := profile.camera_distance + catcher_config.camera_warning_distance_offset * _warning_blend
+	var height := profile.camera_height + _offset.x + profile.fast_height * pace + catcher_config.camera_warning_height_offset * _warning_blend
+	var distance := profile.camera_distance + _offset.y + _warning_pullback
 	distance += profile.slide_pullback * _slide_framing + profile.dash_pullback * _dash
 	var jump := clampf((point.y - _ground_height) * profile.jump_tracking, 0.0, profile.maximum_jump_rise)
 	# The compact roll needs no slide pullback. Follow the roof as soon
 	# as the dive starts, without inheriting the skeleton's pitch.
 	if roll:
 		jump = 0.0
-	_anchor.y = lerpf(_anchor.y, _ground_height + height + jump,
-		_weight(8.0 if roll else profile.vertical_response, delta))
+	var center := _ground_height + jump
+	var vertical_rate := 8.0 if roll else profile.vertical_response
+	if _runner and _runner.transition:
+		# There is no ground ray over the open gap. Track the physics anchor
+		# through the drop and rise, leaving the skeleton free to rotate.
+		center = point.y
+		vertical_rate = profile.transition_response
+		if _runner.transition.outcome == Player.RampMotion.Outcome.PERFECT:
+			# Anchor the orbit to the continuous authored path, even on
+			# a steep descent. No bone transforms enter the chase rig.
+			_anchor.y += travel.y if not rebased else 0.0
+	_anchor.y = lerpf(_anchor.y, center + height, _weight(vertical_rate, delta))
 	var speed := maxf(0.0, -_body.velocity.z) if _body else 0.0
 	if _runner and _runner.dash_drive > 0.0:
 		speed = _runner.running_speed
@@ -200,13 +243,16 @@ func _physics_process(delta: float) -> void:
 	var warning_fov := 0.0 if reduced_motion else catcher_config.camera_warning_fov_offset * _warning_blend
 	var baseline := profile.base_fov + momentum * profile.speed_fov_increase + warning_fov
 	_pace_fov = lerpf(_pace_fov, baseline, _weight(profile.fov_response, delta))
-	fov = _pace_fov + profile.dash_fov * _dash
+	fov = _pace_fov + profile.dash_fov * _dash + _lens.z
 	# Keep pitch in step with the smoothed chase height when pace changes.
 	_tilt_pace = lerpf(_tilt_pace, pace, _weight(profile.vertical_response, delta))
-	var tilt := profile.downward_tilt + profile.fast_tilt * _tilt_pace + profile.warning_tilt * _warning_blend
+	var tilt := profile.downward_tilt + _offset.z + profile.fast_tilt * _tilt_pace + profile.warning_tilt * _warning_blend
 	var glide := 0.0 if reduced_motion else _slide_framing
-	rotation_degrees = Vector3(-tilt + profile.dash_tilt_relief * _dash + profile.slide_tilt_relief * glide, 0, 0)
+	var yaw := rad_to_deg(atan2(_lens.y, distance))
+	rotation_degrees = Vector3(-tilt + profile.dash_tilt_relief * _dash + profile.slide_tilt_relief * glide, yaw, 0)
 	var goal := _anchor + Vector3.BACK * distance - Vector3.UP * (profile.dash_drop * _dash + profile.slide_drop * glide)
+	goal.x += _lens.x
+	distance = Vector2(distance, _lens.x).length()
 	_hit_phase = minf(1.0, _hit_phase + delta / impact_seconds)
 	if reduced_motion:
 		_stride = Vector3.ZERO
@@ -220,8 +266,11 @@ func _physics_process(delta: float) -> void:
 	if not reduced_motion:
 		goal.y -= _dip_strength * smoothstep(0, .32, _dip_phase) * (1.0 - smoothstep(.32, 1, _dip_phase))
 	goal.y = _frame_height(goal.y, distance, point)
-	var pivot := Vector3(_anchor.x, point.y + .22, point.z)
+	var pivot := Vector3(lerpf(_anchor.x, point.x, _ledge_focus), point.y + .22, point.z)
 	var fraction := _clear_fraction(pivot, goal)
+	if fraction < .98 and _catcher and _catcher.warning_active():
+		if _clear_trailing_obstruction(pivot, goal, fraction):
+			fraction = _clear_fraction(pivot, goal)
 	var low_goal := goal
 	low_goal.y = _frame_height(_ground_height + low_clearance_height, distance, point)
 	var lower_for_clearance := false
@@ -290,6 +339,23 @@ func _on_bypass(body: PhysicsBody3D) -> void:
 	body.hide()
 
 
+## A row can stay solid behind the player for the catcher. If that row
+## intercepts the warning lens, hide only the obstructing mesh until the
+## camera passes. Neither character receives a collision exception.
+func _clear_trailing_obstruction(pivot: Vector3, goal: Vector3, fraction: float) -> bool:
+	_query.transform = Transform3D(Basis.IDENTITY, pivot.lerp(goal, fraction + .01))
+	_query.motion = Vector3.ZERO
+	var changed := false
+	for hit in get_world_3d().direct_space_state.intersect_shape(_query, 3):
+		var body := hit.collider as PhysicsBody3D
+		if body and body.is_in_group(&"hazard") and body.global_position.z > pivot.z + .5:
+			_on_bypass(body)
+			changed = true
+	if changed:
+		_sync_recovery_exclude()
+	return changed
+
+
 func _sync_recovery_exclude() -> void:
 	if _body == null:
 		return
@@ -313,7 +379,7 @@ func _sync_recovery_exclude() -> void:
 		if not is_instance_valid(body):
 			_bypassed.remove_at(i)
 		elif global_position.z < body.global_position.z - 1.2:
-			if body.collision_layer != 0:
+			if body.collision_layer & camera_collision_mask:
 				body.show()
 			_bypassed.remove_at(i)
 		else:
@@ -322,8 +388,7 @@ func _sync_recovery_exclude() -> void:
 
 
 func _update_warning_blend(delta: float) -> void:
-	var catcher := get_parent().get_node_or_null("Catcher") as Catcher
-	var warning := catcher != null and catcher.state != Catcher.RunState.SAFE
+	var warning := _catcher != null and _catcher.state != Catcher.RunState.SAFE
 	var duration := maxf(.05, catcher_config.camera_transition_duration)
 	_warning_time = move_toward(_warning_time, float(warning), delta / duration)
 	_warning_blend = smoothstep(0.0, 1.0, _warning_time)
@@ -369,3 +434,70 @@ func _clear_fraction(pivot: Vector3, goal: Vector3) -> float:
 	_query.motion = goal - pivot
 	var fractions := get_world_3d().direct_space_state.cast_motion(_query)
 	return fractions[0]
+
+
+func _on_roof_contact(path: Player.RampMotion) -> void:
+	if path.outcome == Player.RampMotion.Outcome.PERFECT:
+		_landing_left = profile.landing_seconds
+
+
+func _blend_shot(delta: float) -> void:
+	var shot := _select_shot()
+	var framing := Vector3.ZERO
+	var lens := Vector3.ZERO
+	var seconds := profile.sprint_return_seconds
+	if shot and not reduced_motion:
+		framing = Vector3(shot.height, shot.distance, shot.pitch)
+		var side := _side * shot.horizontal_offset
+		lens = Vector3(side, side * shot.aiming, shot.fov)
+		seconds = shot.blend_seconds
+		if context == &"RampApproach":
+			var ramp := _runner.approach
+			var distance := _runner.global_position.z - ramp.global_position.z
+			var reveal := 1.0 - smoothstep(10, ramp.config.approach_distance, distance)
+			framing *= reveal
+			lens *= reveal
+	var weight := _weight(3.0 / maxf(.05, seconds), delta)
+	_offset = _offset.lerp(framing, weight)
+	_lens = _lens.lerp(lens, weight)
+	_landing_left = maxf(0, _landing_left - delta)
+
+
+func _select_shot() -> Profile.Shot:
+	if _catcher and _catcher.caught:
+		context = &"Capture"
+		return profile.capture
+	if _runner and _runner.transition:
+		var path := _runner.transition
+		if path.outcome == Player.RampMotion.Outcome.MISSED:
+			context = &"MissedJump"
+			return profile.pursuit_fall if _catcher and _catcher.warning_active() else profile.miss
+		if path.phase == Player.RampMotion.Phase.LAUNCH:
+			context = &"RampLaunch"
+			return profile.launch
+		if path.phase == Player.RampMotion.Phase.AIR_ROLL:
+			if path.progress > .78:
+				context = &"RampLanding"
+				return profile.landing
+			context = &"AirRoll"
+			return profile.air_roll
+		if path.phase == Player.RampMotion.Phase.AIRBORNE:
+			context = &"Airborne"
+			return profile.airborne
+		context = &"LedgeRecovery"
+		return profile.ledge
+	if _runner and _runner.approach:
+		if _runner.phantom_dash_active:
+			if context != &"RampDash":
+				_side = -1.0 if _runner.lane < 0 else 1.0
+			context = &"RampDash"
+			return profile.ramp_dash
+		context = &"RampApproach"
+		return profile.ramp_approach
+	if _landing_left > 0.0:
+		context = &"RampLanding"
+		return profile.landing
+	context = &"Warning" if _warning_time > 0 else &"Sprint"
+	if _dash > .01:
+		context = &"PhantomDash"
+	return null

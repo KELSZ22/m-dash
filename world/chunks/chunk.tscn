@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://world/chunks/chunk.gd" id="1"]
 
 [sub_resource type="BoxShape3D" id="Floor"]
+resource_local_to_scene = true
 size = Vector3(8, 0.6, 20)
 
 [node name="Chunk" type="Node3D"]

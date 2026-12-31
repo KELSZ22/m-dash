@@ -9,6 +9,7 @@ const JointPose = preload("joint_pose.gd")
 const Impact = preload("impact/impact_controller.gd")
 const Player = preload("res://features/player/runner.gd")
 const MOTION = preload("res://assets/animations/runner_motion.tres")
+const RAMP_LIBRARY = preload("res://assets/animations/ramp_motion.res")
 const ROLL_LIBRARY = preload("res://assets/animations/flow_roll.res")
 const SPRINT_LIBRARY = preload("res://assets/animations/power_sprint.res")
 const VAULT_LIBRARY = preload("res://assets/animations/speed_vault.res")
@@ -19,7 +20,8 @@ const BRACE_LIBRARY = preload("res://assets/animations/brace.res")
 const RECOVERY_LIBRARY = preload("res://assets/animations/recovery.res")
 const RECOVERIES: Array[StringName] = [&"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
-const STATES: Array[StringName] = [&"GroundRoll", &"speed_vault", &"Idle", &"Run", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
+const STATES: Array[StringName] = [&"PerfectLaunch", &"CinematicAirRoll", &"RoofFlight", &"LedgeReach", &"LedgeHang",
+	&"LedgePull", &"RoofRecover", &"MissedJump", &"GroundRoll", &"speed_vault", &"Idle", &"Run", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
 	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideSustain", &"SlideExit", &"FrontFlip",
 	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitBrace", &"HitAirborne", &"HitSlide",
 	&"Stumble", &"Caught", &"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
@@ -72,6 +74,7 @@ var _roll_exit := false
 var _slide_return := false
 var _roll_legs: Array[int] = []
 var _dash_clip: StringName
+var _ramp_dash := false
 var _bypassed := false
 var _impact: StringName = &""
 var _pelvis: int
@@ -119,12 +122,29 @@ var dash_weight := 0.0
 var _foot_effort := 0.0
 
 
+## Raid only offers the mandatory gap with a complete playable animation set.
+func supports_ramp() -> bool:
+	if not tree or not tree.active or not playback:
+		return false
+	var machine := tree.tree_root as AnimationNodeStateMachine
+	for clip: StringName in [&"PerfectLaunch", &"CinematicAirRoll", &"RoofFlight", &"LedgeReach", &"LedgeHang",
+			&"LedgePull", &"RoofRecover", &"MissedJump", &"LandNormal", &"Recovery", &"Run"]:
+		if not machine or not machine.has_node(clip) or not motion_library.has_animation(clip):
+			return false
+		var animation := motion_library.get_animation(clip)
+		if animation.length <= 0 or animation.get_track_count() == 0:
+			return false
+	return true
+
+
 func _ready() -> void:
 	process_physics_priority = runner.process_physics_priority + 1
 	runner.landed.connect(_on_landed)
 	runner.hazard_bypassed.connect(func(_body: PhysicsBody3D) -> void: _bypassed = true)
 	animator.stop()
 	motion_library = motion_library.duplicate(false)
+	for name in RAMP_LIBRARY.get_animation_list():
+		motion_library.add_animation(name, RAMP_LIBRARY.get_animation(name))
 	for name in ROLL_LIBRARY.get_animation_list():
 		motion_library.add_animation(name, ROLL_LIBRARY.get_animation(name))
 	for name in SPRINT_LIBRARY.get_animation_list():
@@ -309,7 +329,7 @@ func _physics_process(delta: float) -> void:
 				previous_node == &"SlideSustain" and node == &"SlideExit" and _sustain_seam())
 			if seam:
 				playback.start(node)
-			elif slide or sprint_hit or slide_cancel or roll_cancel or resume or node == &"GroundRoll":
+			elif runner.transition or slide or sprint_hit or slide_cancel or roll_cancel or resume or node == &"GroundRoll":
 				# Travel queues behind a running crossfade. Start on this physics
 				# tick and blend from the actual pose, even during slide entry.
 				_pose_seconds = .064
@@ -355,7 +375,10 @@ func _physics_process(delta: float) -> void:
 	tree.set("parameters/Recovery/Rate/scale", motion_library.get_animation(&"Recovery").length / recovery_seconds)
 	if _stunt_remaining > 0.0:
 		tree.set("parameters/FrontFlip/Rate/scale", motion_library.get_animation(&"FrontFlip").length / _stunt_duration)
-	if runner.vault:
+	if runner.transition:
+		tree.set("parameters/%s/Rate/scale" % motion, 0.0)
+		_seek(motion, runner.transition.progress * motion_library.get_animation(motion).length)
+	elif runner.vault:
 		_seek(motion, runner.vault.phase * motion_library.get_animation(motion).length)
 	elif motion in SLIDES:
 		tree.set("parameters/%s/Rate/scale" % motion, 0.0)
@@ -391,7 +414,7 @@ func _physics_process(delta: float) -> void:
 	# Slide-to-jump starts airborne on the takeoff tick, so keep the soles
 	# above the roof until the pose blend has lifted the trail foot.
 	# The vault rig stays at roof level even after its collider lifts.
-	var takeoff := runner.vault != null or (motion == &"JumpStart" and runner.global_position.y < .45)
+	var takeoff := runner.vault != null or motion == &"JumpStart"
 	# A roll can finish well after its initial contact guard expired.
 	# Protect the whole return blend, including the new support leg.
 	var returning := (is_striding() or motion == &"GroundRoll" or motion in SLIDES) and _pose_blend < 1.0
@@ -464,7 +487,7 @@ func _blend_strides(speed: float, delta: float) -> void:
 	_warning = move_toward(_warning, float(under_pressure), step)
 	# Use the controller's eased motion sample once. A manual cancellation
 	# can cut that sample to zero, so bound the release on the shared clock.
-	var boost := runner.dash_drive if motion.begins_with("Dash") else 0.0
+	var boost := runner.dash_drive if motion.begins_with("Dash") or runner.transition else 0.0
 	dash_weight = move_toward(dash_weight, boost, step)
 	var pressure := smoothstep(0.0, 1.0, _warning)
 	tree.set("parameters/Run/Pace/blend_amount", _pace)
@@ -500,92 +523,6 @@ func cadence_for(speed: float) -> float:
 func stride_length_for(speed: float) -> float:
 	var cadence := cadence_for(speed)
 	return speed / cadence if cadence > .001 else stride_metres
-
-
-## The catcher uses a plain AnimationPlayer without the ankle solver. Lengthen
-## the stride and spend the extra cycle time in flight instead of racing
-## the arms and legs together.
-func stride_rate(speed: float, cycle: float, delta: float) -> float:
-	var length := motion_library.get_animation(&"Run").length
-	if delta <= 0.0 or speed <= 0.0:
-		return 0.0
-	var cadence := cadence_for(speed)
-	var authored := speed / stride_metres
-	if cadence >= authored - .0001:
-		return speed * length / stride_metres
-	var half_step := .5 / cadence
-	var stance := .125 * stride_metres / speed
-	var swing := maxf(half_step - stance, .001)
-	var phase := fposmod(cycle, .5)
-	var next := _half_phase(_half_time(phase, stance, swing) + delta, stance, swing)
-	if next < phase:
-		next += .5
-	return (next - phase) * length / delta
-
-
-func _swing_ease(stance: float, swing: float) -> float:
-	var stance_rate := .125 / maxf(stance, .0001)
-	var limit := .375 / maxf(stance_rate, .0001)
-	return minf(.024, minf(swing * .22, limit * .85))
-
-
-func _swing_cruise_rate(stance: float, swing: float) -> float:
-	var ease := _swing_ease(stance, swing)
-	var stance_rate := .125 / maxf(stance, .0001)
-	return maxf(.001, (.375 - ease * stance_rate) / maxf(swing - ease, .0001))
-
-
-func _ease_phase(elapsed: float, duration: float, from_rate: float, to_rate: float) -> float:
-	var u := clampf(elapsed / maxf(duration, .0001), 0.0, 1.0)
-	var eased := u * u * u - .5 * u * u * u * u
-	return duration * (from_rate * u + (to_rate - from_rate) * eased)
-
-
-## Convert a half-cycle phase into seconds. Contact stays linear so the
-## support foot can lock. Rate changes happen only while the foot is airborne.
-func _half_time(phase: float, stance: float, swing: float) -> float:
-	var wrapped := fposmod(phase, .5)
-	if wrapped <= .125:
-		return wrapped / .125 * stance
-	var ease := _swing_ease(stance, swing)
-	var stance_rate := .125 / maxf(stance, .0001)
-	var cruise := _swing_cruise_rate(stance, swing)
-	var target := wrapped - .125
-	var low := 0.0
-	var high := swing
-	for _i in 14:
-		var mid := (low + high) * .5
-		if _swing_phase(mid, swing, ease, stance_rate, cruise) < target:
-			low = mid
-		else:
-			high = mid
-	return stance + (low + high) * .5
-
-
-func _half_phase(time: float, stance: float, swing: float) -> float:
-	var half_step := stance + swing
-	var wrapped := time
-	while wrapped >= half_step:
-		wrapped -= half_step
-	while wrapped < 0.0:
-		wrapped += half_step
-	if wrapped <= stance:
-		return wrapped / maxf(stance, .0001) * .125
-	var ease := _swing_ease(stance, swing)
-	var stance_rate := .125 / maxf(stance, .0001)
-	var cruise := _swing_cruise_rate(stance, swing)
-	return .125 + _swing_phase(wrapped - stance, swing, ease, stance_rate, cruise)
-
-
-func _swing_phase(elapsed: float, swing: float, ease: float, stance_rate: float, cruise: float) -> float:
-	var t := clampf(elapsed, 0.0, swing)
-	if t <= ease:
-		return _ease_phase(t, ease, stance_rate, cruise)
-	var exit_start := swing - ease
-	var cruise_phase := _ease_phase(ease, ease, stance_rate, cruise) + cruise * maxf(exit_start - ease, 0.0)
-	if t <= exit_start:
-		return _ease_phase(ease, ease, stance_rate, cruise) + cruise * (t - ease)
-	return cruise_phase + _ease_phase(t - exit_start, ease, cruise, stance_rate)
 
 
 func is_striding() -> bool:
@@ -735,6 +672,8 @@ func _seek(clip: StringName, seconds: float) -> void:
 
 func set_dash_phase(clip: StringName, _seconds: float) -> void:
 	_dash_clip = clip
+	if clip == &"":
+		_ramp_dash = false
 
 
 func start_stunt(clip: StringName, seconds: float) -> void:
@@ -846,10 +785,16 @@ func _on_landed(speed: float) -> void:
 ## 6 Stumble, slide exit, landing and Recovery tails, in that order
 ## 7 Idle, Run, Sprint
 func _desired_motion(speed: float) -> StringName:
+	if runner.transition:
+		# The boost can outlast a fast crossing. Let its clock finish
+		# without replacing the landing with a late DashRecovery.
+		_ramp_dash = runner.phantom_dash_active
+		_impact = &""
+		return runner.transition.clip()
 	if runner.vault:
 		_impact = &""
 		return &"speed_vault"
-	if _dash_clip != &"" and not runner.reacting:
+	if _dash_clip != &"" and not runner.reacting and not _ramp_dash:
 		_impact = &""
 		return _dash_clip
 	if runner.reacting and reaction.recovery.in_impact_sequence() and reaction.clip == &"HitBrace":
@@ -920,6 +865,8 @@ func _desired_motion(speed: float) -> StringName:
 
 
 func _desired_phase() -> StringName:
+	if runner.transition:
+		return runner.transition.clip()
 	if runner.vault:
 		return &"speed_vault"
 	if _capturing or motion == &"Caught":

@@ -33,6 +33,8 @@ var vault_cooldown := 0.0
 
 
 func _ready() -> void:
+	player.ramp_completed.connect(_reward_ramp)
+	player.ramp_missed.connect(cancel)
 	player.jump_requested.connect(_try_vault)
 	player.vault_completed.connect(_reward_vault)
 	player.state_changed.connect(_on_state)
@@ -54,6 +56,10 @@ func _try_vault() -> void:
 		if player.begin_vault(zone, speed_vault.duration):
 			vault_cooldown = speed_vault.cooldown * stance.cooldown
 			return
+
+
+func _reward_ramp(path: Player.RampMotion) -> void:
+	score.award_fixed(path.reward(), int(path.outcome == Player.RampMotion.Outcome.PERFECT))
 
 
 func _reward_vault() -> void:
@@ -81,8 +87,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			activate(index)
 
 
+func can_start_ramp() -> bool:
+	if not can_process() or player.guided or player.state != Player.State.RUNNING or not player.is_on_floor():
+		return false
+	for index in slots.size():
+		var ability := slots[index]
+		if ability and ability.id == &"phantom_dash" and ability.effect is Dash:
+			return can_activate(index)
+	return false
+
+
 func can_activate(index: int) -> bool:
-	if get_tree().paused or player.reacting or player.vault or active or index < 0 or index >= 3 or cooldowns[index] > 0:
+	if get_tree().paused or player.reacting or player.vault or player.transition or active or index < 0 or index >= 3 or cooldowns[index] > 0:
 		return false
 	var ability := slots[index]
 	if not ability or energy < ability.energy_cost:
@@ -115,6 +131,7 @@ func activate(index: int) -> bool:
 	if not can_activate(index):
 		return false
 	active = slots[index]
+	player.phantom_dash_active = active.id == &"phantom_dash" and active.effect is Dash
 	player.flipping = active.animation_key == &"front_flip"
 	energy -= active.energy_cost
 	cooldowns[index] = active.cooldown * stance.cooldown
@@ -144,6 +161,7 @@ func cancel() -> void:
 func _end(cancelled: bool) -> void:
 	var ability := active
 	active = null
+	player.phantom_dash_active = false
 	player.flipping = false
 	_dash_index = -1
 	remaining = 0

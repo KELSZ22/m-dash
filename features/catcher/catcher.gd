@@ -1,5 +1,5 @@
 ## Authoritative Raid pursuit. One qualifying hit warns; a second hit before recovery captures.
-extends Node3D
+extends CharacterBody3D
 
 const Player = preload("res://features/player/runner.gd")
 const Visual = preload("res://features/player/runner_animation.gd")
@@ -19,24 +19,18 @@ signal recovery_changed(progress: float, required: float)
 
 @export var runner: Player
 @export var config: Config = DEFAULT_CONFIG
-@export_range(.5, 2.0) var starting_gap: float = 1.1
 
-# Keep a short distance-indexed trail. It survives course origin shifts.
-const SAMPLES := 64
-var _distance := 0.0
-var _write := 0
-var _read := 0
-var _trail := PackedVector3Array()
-var _clips: Array[StringName] = []
-var _pose_times := PackedFloat32Array()
-var _motion: StringName = &"Sprint"
+const Motion = preload("catcher_motion.gd")
+const ChaseTree = preload("catcher_animation.gd")
+var movement: Motion
+@onready var tree := ChaseTree.new()
+var failures := 0
 var gap: float
 var caught := false
 var state: RunState = RunState.SAFE
 var presence: Presence = Presence.HIDDEN
 var recovery_progress := 0.0
 var _event_cooldown := 0.0
-var _recovering_motion := false
 var _reveal := 0.0
 var _last_decimetres := -1
 var _last_recovery_marker := -1
@@ -48,12 +42,10 @@ func _ready() -> void:
 	if config == null:
 		config = DEFAULT_CONFIG
 	process_physics_priority = runner.process_physics_priority + 2
-	_trail.resize(SAMPLES)
-	_pose_times.resize(SAMPLES)
-	_clips.resize(SAMPLES)
-	_clips.fill(&"Run")
+	movement = Motion.new(config, get_parent().get_node_or_null("Course"), self)
+	position.z = config.trailing_distance
 	gap = config.warning_distance
-	starting_gap = config.warning_distance
+	runner.ramp_missed.connect(_on_penalty.bind(&"RampMiss", 1.0))
 	runner.get_node("Impact").penalty.connect(_on_penalty)
 	state_changed.connect(func(next: RunState) -> void: visual.under_pressure = next == RunState.WARNING)
 	var parkour := get_parent().get_node_or_null("Parkour")
@@ -62,11 +54,8 @@ func _ready() -> void:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color("ff7933")
 	$Model/Athlete/Skeleton3D/Body.material_override = material
-	animator.stop()
-	animator.add_animation_library(&"chase", visual.motion_library)
-	animator.play(&"chase/Sprint")
-	animator.seek(.23, true)
-	_follow_trail()
+	add_child(tree)
+	tree.setup(animator, visual.motion_library)
 	_apply_presence()
 
 
@@ -74,16 +63,12 @@ func warning_active() -> bool:
 	return state == RunState.WARNING
 
 
-func request_capture() -> void:
-	if state != RunState.CAPTURED:
-		_enter_captured()
-
-
 func _on_penalty(_clip: StringName, _severity: float) -> void:
 	if state == RunState.CAPTURED or runner.state == Player.State.STOPPED:
 		return
 	if _event_cooldown > 0.0:
 		return
+	failures += 1
 	_event_cooldown = config.collision_event_cooldown
 	if state == RunState.SAFE:
 		_enter_warning()
@@ -100,45 +85,30 @@ func _on_ability(ability: Ability) -> void:
 
 func _physics_process(delta: float) -> void:
 	_event_cooldown = maxf(0.0, _event_cooldown - delta)
-	if state == RunState.CAPTURED:
-		caught = true
-		_update_presence(delta)
-		_follow_trail()
+	if runner.state == Player.State.STOPPED and not caught:
 		return
-	if runner.state == Player.State.STOPPED:
-		animator.pause()
-		_apply_presence()
-		return
-	_update_recovery(delta)
-	_distance += maxf(0.0, -runner.get_position_delta().z)
+	_update_recovery()
 	_update_presence(delta)
-	_follow_trail()
-	_emit_gap()
-	var speed := maxf(0.0, runner.running_speed * runner.forward_scale * runner.stumble_scale)
-	match _motion:
-		&"Sprint":
-			var cycle := animator.current_animation_position / visual.motion_library.get_animation(&"Sprint").length
-			animator.speed_scale = visual.stride_rate(speed, cycle, delta)
-		&"SlideEnter":
-			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_entry_seconds
-		&"SlideSustain":
-			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_sustain_seconds
-		&"SlideExit":
-			animator.speed_scale = visual.motion_library.get_animation(_motion).length / runner.movement.slide_recovery_seconds
-		_:
-			animator.speed_scale = 1.0
+	var separation := global_position.z - runner.global_position.z
+	# Observe the occupied lane, never the input or intended lane.
+	var goal := clampi(roundi(runner.global_position.x / runner.lane_width), -1, 1)
+	movement.advance(separation, goal, _reveal,
+		presence != Presence.HIDDEN, presence == Presence.RETREAT, delta)
+	if warning_active():
+		gap = maxf(.01, global_position.z - runner.global_position.z)
+		_emit_gap()
+	if presence != Presence.HIDDEN:
+		$Model.rotation.z = movement.bank
+		tree.animate(movement, delta)
 
 
-func _update_recovery(_delta: float) -> void:
+func _update_recovery() -> void:
 	if state != RunState.WARNING or not config.distance_recovery_enabled:
 		return
 	var recovery := runner.get_node_or_null("Recovery")
 	# Count only after the automatic recovery animation has finished.
-	if runner.reacting or (recovery and recovery.active):
-		_recovering_motion = true
+	if runner.scripted_travel or runner.reacting or (recovery and recovery.active):
 		return
-	if _recovering_motion:
-		_recovering_motion = false
 	var travel := runner.get_position_delta()
 	# Count only uninterrupted forward displacement. Lane changes, pause and
 	# origin rebases must not advance or rewind the tracker.
@@ -153,7 +123,6 @@ func _update_recovery(_delta: float) -> void:
 func _enter_warning() -> void:
 	state = RunState.WARNING
 	recovery_progress = 0.0
-	_recovering_motion = true
 	gap = config.warning_distance
 	_set_presence(Presence.REVEAL)
 	state_changed.emit(state)
@@ -166,7 +135,6 @@ func _recover() -> void:
 		return
 	state = RunState.SAFE
 	recovery_progress = 0.0
-	_recovering_motion = false
 	gap = config.warning_distance
 	_set_presence(Presence.RETREAT)
 	state_changed.emit(state)
@@ -179,8 +147,7 @@ func _enter_captured() -> void:
 	caught = true
 	recovery_progress = 0.0
 	gap = 0.0
-	animator.speed_scale = 1.0
-	animator.play(&"chase/Tag", .08)
+	movement.begin_capture()
 	_set_presence(Presence.CAPTURE)
 	state_changed.emit(state)
 	_emit_gap()
@@ -210,56 +177,6 @@ func _update_presence(delta: float) -> void:
 		_:
 			_reveal = 0.0
 	_apply_presence()
-
-
-func _follow_trail() -> void:
-	var point := runner.global_position
-	# The vault clip includes its own vertical arc. Follow the visual origin
-	# and the retimed pose so the trailing character does not rise twice.
-	_trail[_write] = Vector3(point.x, visual.global_position.y, _distance)
-	if runner.vault or visual.motion in [&"AirRollPrepare", &"GroundRoll"]:
-		_pose_times[_write] = visual.playback.get_current_play_position()
-	_clips[_write] = &"GroundRoll" if visual.motion == &"AirRollPrepare" else visual.motion
-	var reach := gap + .42
-	var trail_distance := _distance - reach
-	while _read != _write and _trail[(_read + 1) % SAMPLES].z <= trail_distance:
-		_read = (_read + 1) % SAMPLES
-	var sample := _trail[_read]
-	if _read != _write:
-		var next := _trail[(_read + 1) % SAMPLES]
-		if next.z > sample.z:
-			sample = sample.lerp(next, clampf((trail_distance - sample.z) / (next.z - sample.z), 0, 1))
-	var clip := _clips[_read]
-	if clip.begins_with("Dash") or clip.begins_with("Hit") or clip.begins_with("LaneRedirect") or clip == &"Stumble":
-		clip = &"Run"
-	if clip in [&"Run", &"FrontFlip"]:
-		clip = &"Sprint" if clip == &"Run" else &"JumpApex"
-	if clip != _motion and presence != Presence.CAPTURE:
-		_motion = clip
-		animator.play("chase/" + clip, .04)
-		# The trail is indexed by distance, so the stationary brace has already
-		# happened. Join the climb or crouch at its crossing pose.
-		if clip in [&"ClimbOverRecovery", &"CrouchRecovery"]:
-			animator.seek(.15, true)
-	if clip in [&"speed_vault", &"GroundRoll"] and presence != Presence.CAPTURE:
-		animator.seek(_pose_times[_read], true)
-	# Stay off the runner's shoulder so both silhouettes remain readable.
-	var offset := lerpf(.36, .65, gap / maxf(.01, config.warning_distance))
-	sample = sample.lerp(point, 1.0 - smoothstep(0, .35, gap))
-	var chase := Vector3(sample.x - offset, sample.y, point.z + reach)
-	var hidden := _hidden_position(point)
-	global_position = hidden.lerp(chase, smoothstep(0.0, 1.0, _reveal))
-	_write = (_write + 1) % SAMPLES
-	if _read == _write:
-		_read = (_read + 1) % SAMPLES
-
-
-func _hidden_position(point: Vector3) -> Vector3:
-	var camera := get_viewport().get_camera_3d()
-	var behind := 5.4
-	if camera:
-		behind = maxf(behind, camera.global_position.z - point.z + 1.8)
-	return Vector3(point.x - .65, point.y, point.z + behind)
 
 
 func _apply_presence() -> void:

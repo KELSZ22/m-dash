@@ -1,6 +1,7 @@
 class_name CourseStream
 extends Node3D
 
+const Parkour = preload("res://features/parkour/parkour_controller.gd")
 const Player = preload("res://features/player/runner.gd")
 const Profile = preload("course_profile.gd")
 const Planner = preload("route_planner.gd")
@@ -15,15 +16,22 @@ signal coin_collected(body: Node3D)
 @export var course_seed: int = 7403
 var chunks: Array[Chunk] = []
 var recycled: int = 0
+var _player: Player
+var _parkour: Parkour
+var elevation := 0.0
 var _planner: Planner
 var _next: int = 0
+var _clear: int = 0
 
 
-func start(movement: Movement, lane_width: float, difficulty: Planner.Director = null, player: Player = null) -> bool:
+func start(movement: Movement, lane_width: float, difficulty: Planner.Director = null,
+		player: Player = null, parkour: Parkour = null) -> bool:
 	if not chunks.is_empty() or not profile or profile.rooftops.is_empty() or profile.rooftops.has(null):
 		return false
 	if not is_equal_approx(lane_width, Profile.SPACING) or movement.speed <= 0 or movement.lane_speed <= 0:
 		return false
+	_player = player
+	_parkour = parkour
 	_planner = Planner.new(profile, course_seed, movement, difficulty)
 	# Reserve the full horizon up front. Two additional chunks cover
 	# the approaching seam and the roof still under the trailing camera.
@@ -44,23 +52,82 @@ func start(movement: Movement, lane_width: float, difficulty: Planner.Director =
 	return true
 
 
-func advance(local_z: float) -> void:
+## A candidate is still a complete ordinary roof. Decide once, at a
+## distance where the whole approach is clear and the runner can react.
+func _check_ramp(index: int, local_z: float) -> void:
+	var source := chunks[index]
+	if not source.row.ramp_candidate:
+		return
+	var config := source.ramp.config
+	var distance := local_z - source.position.z
+	if distance > config.approach_distance:
+		return
+	source.row.ramp_candidate = false
+	if distance < _player.running_speed * config.dash_cue_seconds or not _parkour or not _parkour.can_start_ramp():
+		return
+	var landing := chunks[(index + 1) % chunks.size()]
+	if source.row.hazards.count(-1) != 3 or landing.row.hazards.count(-1) != 3:
+		return
+	var rise := -source.row.drop
+	if not source.ramp.prepare(landing.get_node("RoofBody"), rise, source.row.tier):
+		return
+	# Validate before exposing the gap. The remaining pooled rows move
+	# together, so the new roof has no vertical seam after the landing.
+	landing.set_landing(true)
+	landing.position.y += rise
+	if not source.open_ramp():
+		landing.set_landing(false)
+		landing.position.y -= rise
+		return
+	elevation = landing.position.y
+	for chunk in chunks:
+		if chunk.position.z < source.position.z:
+			chunk.position.y = elevation
+			chunk.row.elevation = chunk.position.y
+	_player.approach = source.ramp
+
+
+func advance(local_z: float, catcher_z := -INF, catcher_visible := false) -> void:
 	# A missed coin can otherwise fill the close chase lens after a lane change.
 	chunks[_next].cull_passed_coins(local_z)
-	# The previous row is cleared only after the runner's entire shape passes it.
+	# Player cues and pickups must advance even while the catcher is recovering.
 	while local_z < chunks[_next].position.z - Chunk.ROW_OFFSET - 1.0:
-		chunks[_next].clear_row()
+		if not catcher_visible:
+			chunks[_next].retire_visuals()
 		_next = (_next + 1) % chunks.size()
 		if _next == recycled % chunks.size():
 			break
+	# Keep solids and takeoffs until both bodies clear them. Reserve the
+	# forward half of the fixed pool even if a custom course is impassable.
+	var trailing_z := clampf(catcher_z, local_z, local_z + Profile.LENGTH * 3)
+	for i in chunks.size():
+		if trailing_z >= chunks[_clear].position.z - Chunk.ROW_OFFSET - 1.0:
+			break
+		chunks[_clear].clear_row()
+		_clear = (_clear + 1) % chunks.size()
 	var oldest := chunks[recycled % chunks.size()]
-	while local_z < oldest.position.z - Profile.LENGTH:
+	# Keep the takeoff until the trailing catcher and camera clear the gap.
+	while trailing_z < oldest.position.z - Profile.LENGTH - (Chunk.Ramp.TRIM if oldest.ramp.visible else 0.0):
 		oldest.position.z -= chunks.size() * Profile.LENGTH
-		oldest.populate(_planner.next())
+		var plan := _planner.next()
+		plan.elevation = elevation
+		oldest.populate(plan)
 		recycled += 1
 		oldest = chunks[recycled % chunks.size()]
 
+	if _player:
+		if _player.approach and local_z < _player.approach.global_position.z - Chunk.Ramp.GAP:
+			_player.approach = null
+		_check_ramp((_next + 1) % chunks.size(), local_z)
+		_check_ramp(_next, local_z)
 
-func rebase(amount: float) -> void:
+
+func rebase(amount: float, lift := 0.0) -> void:
+	elevation += lift
 	for chunk in chunks:
-		chunk.position.z += amount
+		chunk.position += Vector3(0, lift, amount)
+		chunk.row.elevation = chunk.position.y
+
+
+func pace() -> float:
+	return _planner.director.speed if _planner else 0.0

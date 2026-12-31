@@ -54,9 +54,11 @@ velocity and the running animation.
 | Forward, lateral, vertical and FOV response rates | 14, 17, 6 and 3 per second |
 | Maximum speed FOV increase | 3.6° |
 
-`features/catcher/catcher_config.tres` adds 1.05 m distance, 0.55 m height
-and 1.5° FOV over 0.45 s. The profile adds 3.5° of tilt. The same blend
-reverses after a successful Dash or 100 m of recovery.
+`features/catcher/catcher_config.tres` adds 1.85 m distance, 1.1 m height
+and 1.5° FOV over 0.45 s. The profile adds 7.5° of tilt. Extra pullback
+accounts for the gap and lane separation, with a 7.2 m/s limit on the
+combined change. Ledge shots ease back toward the player. The warning
+blend reverses after a successful Dash or 100 m of qualifying travel.
 
 The camera uses exponential smoothing, swept sphere clearance and predictive
 beam checks. Sudden obstructions can require immediate retraction. The runner
