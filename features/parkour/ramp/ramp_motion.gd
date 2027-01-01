@@ -3,13 +3,16 @@
 extends RefCounted
 
 const Ramp = preload("ramp_obstacle.gd")
-enum Outcome { PERFECT, EARLY, MISSED }
-enum Phase { LAUNCH, AIR_ROLL, AIRBORNE, HANG, PULL_UP, FALL, RECOVERY, LANDING }
+enum Outcome { PERFECT, EARLY, MISSED, TRANSFER, CLIMB }
+enum Phase { LAUNCH, AIR_ROLL, AIRBORNE, HANG, PULL_UP, FALL, RECOVERY, LANDING, CLIMB }
 var ramp: Ramp
 var outcome: Outcome
 var phase: Phase
 var progress := 0.0
 var _start: Vector3
+var _curve := 0.0
+var _apex := 0.0
+var roof_line := 0.0
 var _elapsed := 0.0
 var _hang := false
 
@@ -29,6 +32,16 @@ func _init(source: Ramp, result: Outcome, point: Vector3) -> void:
 	outcome = result
 	_start = point - source.global_position
 	phase = Phase.FALL if result == Outcome.MISSED else Phase.LAUNCH
+	if result == Outcome.TRANSFER:
+		var rise := ramp.rise - _start.y
+		_curve = jump_curve(rise, ramp.span)
+		_apex = .5 + .5 * rise / _curve
+
+
+## One downward acceleration over the entire arc. The minimum curvature
+## leaves room to crest the higher edge before the feet touch down.
+static func jump_curve(rise: float, span: float) -> float:
+	return maxf(absf(rise) + 2.1, clampf(span * .43, 3.2, 4.6))
 
 
 func _sample(next: Phase, t: float) -> void:
@@ -43,7 +56,31 @@ func velocity(point: Vector3, pace: float, delta: float) -> Vector2:
 	var edge := -ramp.ledge.position.z - cfg.ledge_gap
 	var forward := pace
 	var height := ramp.rise
-	if outcome == Outcome.PERFECT:
+	if outcome == Outcome.CLIMB:
+		_elapsed += delta
+		_sample(Phase.CLIMB, _elapsed / ramp.climb.duration)
+		var anchor := ramp.climb.anchor(progress, Vector2(-_start.z, _start.y))
+		var y := anchor.y
+		if progress >= 1.0:
+			_sample(Phase.LANDING, 1)
+			y = ramp.rise - .025
+		return Vector2(-anchor.x - local.z, y - local.y) / delta
+	if outcome == Outcome.TRANSFER:
+		end = ramp.span + 1.0
+		var t := clampf((_start.z - local.z + forward * delta) / (_start.z + end), 0, 1)
+		var base := lerpf(_start.y, ramp.rise, t)
+		roof_line = ramp.global_position.y + base
+		height = base + _curve * t * (1.0 - t)
+		# Match the existing push-off, knee tuck and foot strike to the
+		# actual apex. The authored tuck is at 45% of RoofFlight.
+		var launch := minf(.18, _apex * .5)
+		if t < launch:
+			_sample(Phase.LAUNCH, t / launch)
+		elif t < _apex:
+			_sample(Phase.AIRBORNE, .45 * inverse_lerp(launch, _apex, t))
+		else:
+			_sample(Phase.AIRBORNE, .45 + .55 * inverse_lerp(_apex, 1.0, t))
+	elif outcome == Outcome.PERFECT:
 		var t := clampf((_start.z - local.z + pace * delta) / (_start.z + end), 0, 1)
 		height = lerpf(_start.y, ramp.rise, smoothstep(.17, 1, t)) + cfg.arc_height * 4 * t * (1 - t)
 		if t < cfg.launch_fraction:
@@ -63,8 +100,7 @@ func velocity(point: Vector3, pace: float, delta: float) -> Vector2:
 			height = lerpf(_start.y, ramp.rise - cfg.hang_drop, smoothstep(.43, 1, t)) + sin(PI * t) * cfg.arc_height * .91
 		else:
 			_sample(Phase.FALL, t)
-			var lip := maxf(_start.y, cfg.lip_height)
-			height = lerpf(lip, ramp.rise - cfg.fall_depth, smoothstep(.04, 1, t))
+			height = lerpf(_start.y, ramp.rise - cfg.fall_depth, smoothstep(.04, 1, t))
 		_hang = t >= .9999
 	else:
 		_elapsed += delta
@@ -103,9 +139,10 @@ func on_destination(actor: CharacterBody3D) -> bool:
 
 func clip() -> StringName:
 	match phase:
+		Phase.CLIMB: return ramp.climb.clip
 		Phase.LAUNCH: return &"PerfectLaunch"
 		Phase.AIR_ROLL: return &"CinematicAirRoll"
-		Phase.AIRBORNE: return &"LedgeReach"
+		Phase.AIRBORNE: return &"RoofFlight" if outcome == Outcome.TRANSFER else &"LedgeReach"
 		Phase.HANG: return &"LedgeHang"
 		Phase.PULL_UP: return &"LedgePull"
 		Phase.FALL: return &"MissedJump"
@@ -115,6 +152,7 @@ func clip() -> StringName:
 func reward() -> int:
 	var cfg := ramp.config
 	match outcome:
+		Outcome.CLIMB: return ramp.climb.style
 		Outcome.PERFECT: return cfg.style + cfg.perfect_bonus
 		Outcome.EARLY: return cfg.ledge_style
 		_: return 0

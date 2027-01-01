@@ -7,7 +7,7 @@ const MOVEMENT = preload("res://features/player/default_movement.tres")
 const Raid = preload("res://modes/raid/raid_run.gd")
 const MAIN = preload("res://modes/raid/main.tscn")
 const Controller = preload("res://features/parkour/parkour_controller.gd")
-enum Case { READY, UNEQUIPPED, LOW_ENERGY, COOLDOWN, ACTIVE, DISABLED, NARROW, INVALID, INVALID_RECOVERY, LEVEL, UPHILL, BLOCKED, MOVED_SLOT }
+enum Case { READY, UNEQUIPPED, LOW_ENERGY, COOLDOWN, ACTIVE, DISABLED, NARROW, INVALID, INVALID_RECOVERY, LEVEL, UPHILL, BLOCKED, LIVE_SOLID, INVALID_TIER, INVALID_SOURCE, MOVED_SLOT }
 var failed := false
 
 
@@ -22,7 +22,7 @@ func _run() -> void:
 		return quit(1)
 	for scenario in Case.values():
 		await _probe(scenario)
-	print("Gate and collision tests failed" if failed else "Ramp gate, roof geometry and 20,000 planned rows passed")
+	print("Gate and collision tests failed" if failed else "Building transition gate, roof geometry and 20,000 planned rows passed")
 	quit(int(failed))
 
 
@@ -61,6 +61,9 @@ func _probe(scenario: Case) -> void:
 		Case.LEVEL: source.row.drop = 0
 		Case.UPHILL: source.row.drop = -3.1
 		Case.BLOCKED: landing.row.hazards[0] = 0
+		Case.LIVE_SOLID: landing.hazards[0].collision_layer = 2
+		Case.INVALID_TIER: source.row.tier = -1
+		Case.INVALID_SOURCE: source.get_node("RoofBody").position.x = 1.0
 		Case.MOVED_SLOT:
 			var dash := controller.slots[1]
 			controller.equip(1, null)
@@ -79,12 +82,14 @@ func _probe(scenario: Case) -> void:
 		for offset: float in [1.0, -.1, -5, -9.9, -12, -15.9, -18]:
 			if offset < -10 and scenario in [Case.DISABLED, Case.NARROW]:
 				continue
+			if scenario == Case.INVALID_SOURCE and offset > -10 and x < -3:
+				continue
 			var z := source.position.z + offset
 			var query := PhysicsRayQueryParameters3D.create(Vector3(x, 5, z), Vector3(x, -10, z), 1, [game.runner.get_rid()])
 			var hit := space.intersect_ray(query)
 			_check(hit.is_empty() == (opened and offset < 0 and offset > -16), scenario, "floor at %s" % Vector2(x, offset))
 			if opened and offset == 1:
-				_check(not hit.is_empty() and hit.position.y > .9, scenario, "missing incline")
+				_check(not hit.is_empty() and absf(hit.position.y) < .01, scenario, "source roof must stay level")
 	if scenario == Case.READY:
 		var visual := game.runner.get_node("Visual")
 		_check(visual.supports_ramp(), scenario, "clips missing")

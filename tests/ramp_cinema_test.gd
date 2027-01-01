@@ -67,13 +67,13 @@ func _cross(lane: int, fast: bool, hz: int) -> void:
 				if _pose(rig, head).origin.y < _pose(rig, pelvis).origin.y - .28:
 					inverted = true
 					_check(absf(yaw) > 20 and camera.position.y - player.position.y > 2.5, "Elevated orbit " + label)
-			if camera.context == &"RampDash" and left < .28:
+			if camera.context == &"BuildingDash" and left < .28:
 				_check(camera.position.z - player.position.z < camera.profile.camera_distance and absf(yaw) > 4, "Shoulder shot")
 		yaw = camera.rotation_degrees.y
 		previous_z = player.position.z
 		if player.position.z < -94:
 			break
-	for shot in [&"RampDash", &"RampLaunch", &"AirRoll", &"RampLanding", &"Sprint"]:
+	for shot in [&"BuildingDash", &"BuildingTransition", &"AirRoll", &"BuildingLanding", &"Sprint"]:
 		_check(shots.has(shot), "Missing shot " + shot)
 	var launch := clips.find(&"PerfectLaunch")
 	_check(launch >= 0 and clips.slice(launch, launch + 4) == [&"PerfectLaunch", &"CinematicAirRoll", &"LandNormal", &"Recovery"], str(clips))

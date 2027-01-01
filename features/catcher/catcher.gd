@@ -91,7 +91,7 @@ func _physics_process(delta: float) -> void:
 	_update_presence(delta)
 	var separation := global_position.z - runner.global_position.z
 	# Observe the occupied lane, never the input or intended lane.
-	var goal := clampi(roundi(runner.global_position.x / runner.lane_width), -1, 1)
+	var goal := clampi(roundi((runner.global_position.x - runner.lane_origin) / runner.lane_width), -1, 1)
 	movement.advance(separation, goal, _reveal,
 		presence != Presence.HIDDEN, presence == Presence.RETREAT, delta)
 	if warning_active():

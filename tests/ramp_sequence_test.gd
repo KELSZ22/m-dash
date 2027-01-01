@@ -68,7 +68,7 @@ func _sequence(fast: bool, capture: bool) -> void:
 		if activated and not jumped and left <= ramp.config.window(ramp.tier) + .12:
 			player.command(&"jump")
 			jumped = true
-		if left <= 0 and npc.movement.state == Catcher.Motion.State.RAMP_TRANSITION:
+		if left <= 0 and npc.movement.state == Catcher.Motion.State.BUILDING_TRANSITION:
 			saw_launch = true
 		if saw_launch and npc.movement.state == Catcher.Motion.State.LANDING:
 			saw_landing = true

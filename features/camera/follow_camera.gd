@@ -14,6 +14,8 @@ const Visual = preload("res://features/player/runner_animation.gd")
 @export var profile: Profile = preload("portrait_chase.tres")
 @export var reduced_motion := false
 var context := &"Sprint"
+var vault_shot: Profile.Shot
+var slide_shot: Profile.Shot
 var _offset := Vector3.ZERO
 var _lens := Vector3.ZERO
 var _side := 1.0
@@ -229,7 +231,10 @@ func _physics_process(delta: float) -> void:
 		# through the drop and rise, leaving the skeleton free to rotate.
 		center = point.y
 		vertical_rate = profile.transition_response
-		if _runner.transition.outcome == Player.RampMotion.Outcome.PERFECT:
+		if _runner.transition.outcome == Player.RampMotion.Outcome.TRANSFER:
+			# Track the changing roof height and let the jump read in frame.
+			center = lerpf(_runner.transition.roof_line, point.y, profile.jump_tracking)
+		elif _runner.transition.outcome == Player.RampMotion.Outcome.PERFECT:
 			# Anchor the orbit to the continuous authored path, even on
 			# a steep descent. No bone transforms enter the chase rig.
 			_anchor.y += travel.y if not rebased else 0.0
@@ -451,7 +456,7 @@ func _blend_shot(delta: float) -> void:
 		var side := _side * shot.horizontal_offset
 		lens = Vector3(side, side * shot.aiming, shot.fov)
 		seconds = shot.blend_seconds
-		if context == &"RampApproach":
+		if context == &"BuildingApproach":
 			var ramp := _runner.approach
 			var distance := _runner.global_position.z - ramp.global_position.z
 			var reveal := 1.0 - smoothstep(10, ramp.config.approach_distance, distance)
@@ -469,15 +474,22 @@ func _select_shot() -> Profile.Shot:
 		return profile.capture
 	if _runner and _runner.transition:
 		var path := _runner.transition
+		if path.outcome == Player.RampMotion.Outcome.CLIMB:
+			context = &"Climb"
+			_side = -1 if _runner.lane > 0 else 1
+			return path.ramp.climb.shot
+		if path.outcome == Player.RampMotion.Outcome.TRANSFER:
+			context = &"Airborne"
+			return null
 		if path.outcome == Player.RampMotion.Outcome.MISSED:
 			context = &"MissedJump"
 			return profile.pursuit_fall if _catcher and _catcher.warning_active() else profile.miss
 		if path.phase == Player.RampMotion.Phase.LAUNCH:
-			context = &"RampLaunch"
+			context = &"BuildingTransition"
 			return profile.launch
 		if path.phase == Player.RampMotion.Phase.AIR_ROLL:
 			if path.progress > .78:
-				context = &"RampLanding"
+				context = &"BuildingLanding"
 				return profile.landing
 			context = &"AirRoll"
 			return profile.air_roll
@@ -486,16 +498,23 @@ func _select_shot() -> Profile.Shot:
 			return profile.airborne
 		context = &"LedgeRecovery"
 		return profile.ledge
+	if _runner and _runner.vault and vault_shot:
+		context = &"SpeedVault"
+		_side = -1 if _runner.lane > 0 else 1
+		return vault_shot
+	if _runner and _runner.state == Player.State.SLIDING and slide_shot:
+		context = &"Slide"
+		return slide_shot
 	if _runner and _runner.approach:
 		if _runner.phantom_dash_active:
-			if context != &"RampDash":
+			if context != &"BuildingDash":
 				_side = -1.0 if _runner.lane < 0 else 1.0
-			context = &"RampDash"
+			context = &"BuildingDash"
 			return profile.ramp_dash
-		context = &"RampApproach"
+		context = &"BuildingApproach"
 		return profile.ramp_approach
 	if _landing_left > 0.0:
-		context = &"RampLanding"
+		context = &"BuildingLanding"
 		return profile.landing
 	context = &"Warning" if _warning_time > 0 else &"Sprint"
 	if _dash > .01:

@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://world/chunks/tondo/concrete.gdshader" id="wear"]
+
+[sub_resource type="FastNoiseLite" id="Aggregate"]
+frequency = 0.021
+fractal_octaves = 5
+
+[sub_resource type="NoiseTexture2D" id="Mottle"]
+seamless = true
+noise = SubResource("Aggregate")
+
+[sub_resource type="ShaderMaterial" id="Concrete"]
+shader = ExtResource("wear")
+shader_parameter/aggregate = SubResource("Mottle")
+
+[sub_resource type="BoxMesh" id="Deck"]
+material = SubResource("Concrete")
+size = Vector3(8, 0.6, 20)
+
+[node name="Deck" type="Node3D"]
+
+[node name="Surface" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.3, 0)
+mesh = SubResource("Deck")

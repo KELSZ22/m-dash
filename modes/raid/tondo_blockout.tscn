@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modes/raid/main.tscn" id="game"]
+[ext_resource type="Script" path="res://features/player/foot_shadows.gd" id="contact"]
+[ext_resource type="Script" path="res://modes/raid/raid_opening.gd" id="opening"]
+[ext_resource type="PackedScene" path="res://world/chunks/chunk.tscn" id="floor"]
+[ext_resource type="Resource" path="res://world/chunks/tondo/course.tres" id="course"]
+[ext_resource type="Script" path="res://world/chunks/tondo/blockout.gd" id="blockout"]
+
+[sub_resource type="Environment" id="Afternoon"]
+background_mode = 1
+background_color = Color(0.64, 0.84, 0.94, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.73, 0.9, 1)
+ambient_light_energy = 0.75
+fog_enabled = true
+fog_light_color = Color(0.7, 0.72, 0.78, 1)
+fog_mode = 1
+fog_depth_begin = 28.0
+fog_depth_end = 138.0
+fog_depth_curve = 1.05
+fog_sky_affect = 0.12
+
+[node name="Main" instance=ExtResource("game")]
+
+[node name="Course" parent="." index="1"]
+profile = ExtResource("course")
+
+[node name="FollowCamera" parent="." index="4"]
+environment = SubResource("Afternoon")
+
+[node name="Sun" parent="." index="5"]
+rotation_degrees = Vector3(-39, 48, 0)
+light_color = Color(1, 0.85, 0.66, 1)
+light_energy = 0.64
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 32.0
+
+[node name="StartRoof" parent="." instance=ExtResource("floor")]
+position = Vector3(0, 0, 12)
+
+[node name="Opening" type="Camera3D" parent="."]
+near = 0.04
+script = ExtResource("opening")
+
+[node name="Controls" type="CanvasLayer" parent="Opening"]
+layer = 2
+
+[node name="Skip" type="Button" parent="Opening/Controls"]
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -204.0
+offset_top = -138.0
+offset_right = -32.0
+offset_bottom = -42.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 28
+text = "Skip  ›"
+
+[node name="FootShadows" type="Node3D" parent="."]
+script = ExtResource("contact")
+
+[node name="Tondo" type="Node" parent="."]
+script = ExtResource("blockout")

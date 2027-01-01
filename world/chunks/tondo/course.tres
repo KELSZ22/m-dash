@@ -1,0 +1,11 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://world/chunks/course_profile.gd" id="1"]
+[ext_resource type="PackedScene" path="res://world/chunks/tondo/deck.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+roof_joint = 0.28
+roof_widths = PackedFloat32Array(8.4, 9.8, 8.0, 10.6, 9.0, 9.6)
+; Keep both roof slots so RoutePlanner consumes exactly the original random draws.
+rooftops = Array[PackedScene]([ExtResource("2"), ExtResource("2")])

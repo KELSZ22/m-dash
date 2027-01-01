@@ -20,7 +20,7 @@ const BRACE_LIBRARY = preload("res://assets/animations/brace.res")
 const RECOVERY_LIBRARY = preload("res://assets/animations/recovery.res")
 const RECOVERIES: Array[StringName] = [&"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
 const LANDINGS: Array[StringName] = [&"LandLight", &"LandNormal", &"LandHeavy"]
-const STATES: Array[StringName] = [&"PerfectLaunch", &"CinematicAirRoll", &"RoofFlight", &"LedgeReach", &"LedgeHang",
+const STATES: Array[StringName] = [&"Climb", &"PerfectLaunch", &"CinematicAirRoll", &"RoofFlight", &"LedgeReach", &"LedgeHang",
 	&"LedgePull", &"RoofRecover", &"MissedJump", &"GroundRoll", &"speed_vault", &"Idle", &"Run", &"JumpStart", &"JumpRise", &"JumpApex", &"Fall",
 	&"LandLight", &"LandNormal", &"LandHeavy", &"Recovery", &"SlideEnter", &"SlideSustain", &"SlideExit", &"FrontFlip",
 	&"HitLight", &"HitSideLeft", &"HitSideRight", &"HitHeavy", &"HitBrace", &"HitAirborne", &"HitSlide",
@@ -161,6 +161,7 @@ func _ready() -> void:
 		motion_library.add_animation(name, RECOVERY_LIBRARY.get_animation(name))
 	motion_library.add_animation(&"HitBrace", BRACE_LIBRARY.get_animation(&"HitBrace"))
 	motion_library.add_animation(&"speed_vault", VAULT_LIBRARY.get_animation(&"speed_vault"))
+	motion_library.add_animation(&"Climb", preload("res://assets/animations/climb.res").get_animation(&"Climb"))
 	animator.add_animation_library(&"athletic", motion_library)
 	_skeleton = body.get_node(body.skeleton) as Skeleton3D
 	_joints = JointPose.new(_skeleton)
@@ -542,6 +543,8 @@ func _apply_posture(delta: float) -> void:
 	var influence := 0.0
 	if running:
 		influence = 1.0
+	elif runner.transition and runner.transition.outcome == Player.RampMotion.Outcome.TRANSFER:
+		influence = .9
 	elif jumping:
 		influence = .38
 	elif sliding or rolling or runner.vault:

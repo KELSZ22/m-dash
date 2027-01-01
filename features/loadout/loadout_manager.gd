@@ -168,7 +168,7 @@ func commit(choices: Array[Ability]) -> bool:
 
 
 func apply(controller: Controller) -> bool:
-	if controller.active or not validate(stances.equipped, slots).is_empty():
+	if controller.active or controller.ramp_pending() or not validate(stances.equipped, slots).is_empty():
 		return false
 	for left in controller.cooldowns:
 		if left > 0:

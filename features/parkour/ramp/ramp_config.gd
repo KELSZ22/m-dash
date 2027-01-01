@@ -4,8 +4,6 @@ extends Resource
 @export var drops := PackedFloat32Array([2.5, 3.1, 3.7])
 @export var first_row := 9
 @export var intervals := PackedInt32Array([12, 12, 11, 10, 9, 8])
-@export var incline_length := 7.0
-@export var lip_height := 1.12
 @export var perfect_seconds := Vector2(.26, .19)
 @export var early_seconds := .17
 @export var arc_height := 2.05
@@ -33,8 +31,6 @@ func window(tier: int) -> float:
 
 func valid() -> bool:
 	if intervals.size() != 6 or first_row < 3 or drops.is_empty():
-		return false
-	if not (incline_length >= 5 and incline_length <= 9 and lip_height >= .5 and lip_height <= 1.3):
 		return false
 	if not (approach_distance >= 26 and approach_distance <= 31 and dash_cue_seconds >= .65 and dash_cue_seconds <= 1.0):
 		return false

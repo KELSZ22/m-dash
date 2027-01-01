@@ -1,10 +1,12 @@
 ## godot --fixed-fps 60 --write-movie /tmp/raid.avi --script tools/review_ramps.gd
 ## Add -- --early for a ledge hang or -- --capture for two missed gaps.
+## Use --tondo for the residential blockout including its opening shot.
 ## Staged rows use the live ability gate, physical floors and Raid controls.
 extends SceneTree
 
 const Raid = preload("res://modes/raid/raid_run.gd")
 const MAIN = preload("res://modes/raid/main.tscn")
+const TONDO = preload("res://modes/raid/tondo_blockout.tscn")
 
 
 func _initialize() -> void:
@@ -16,7 +18,11 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var capture := "--capture" in args
 	var early := "--early" in args
-	var game := MAIN.instantiate() as Raid
+	var tondo := "--tondo" in args
+	var game := (TONDO if tondo else MAIN).instantiate() as Raid
+	if tondo:
+		game.get_node("Opening").settings_path = ""
+		root.set_disable_input(true)
 	if "--fast" in args:
 		game.preview_distance = 10000
 	root.add_child(game)
@@ -58,7 +64,8 @@ func _run() -> void:
 			print(tick, " ", previous, " ", player.position, " camera ", game.get_node("FollowCamera").context, " npc ", game.get_node("Catcher").position)
 		if "--frames" in args and tick % 5 == 0:
 			await RenderingServer.frame_post_draw
-			root.get_texture().get_image().save_png("res://.godot/tower_%03d.png" % tick)
+			var prefix := "tondo" if tondo else "tower"
+			root.get_texture().get_image().save_png("res://.godot/%s_%03d.png" % [prefix, tick])
 		if tick == 60:
 			frames = Engine.get_frames_drawn()
 			start = Time.get_ticks_msec()

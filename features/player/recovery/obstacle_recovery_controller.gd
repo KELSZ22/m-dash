@@ -97,7 +97,7 @@ func make_plan(body: PhysicsBody3D, normal: Vector3) -> Plan:
 		return result
 	result.path = path
 	result.lane = lane
-	var left := lane * runner.lane_width < runner.global_position.x
+	var left := runner.lane_x(lane) < runner.global_position.x
 	if result.definition.animation == &"HitSide":
 		# These clips name the side that was struck, opposite the escape.
 		result.clip = &"HitSideRight" if left else &"HitSideLeft"
@@ -112,7 +112,7 @@ func find_lane(body: PhysicsBody3D, away: float = 0.0) -> int:
 	var best := Player.NO_LANE
 	var best_cost := INF
 	for lane in range(-1, 2):
-		var x := lane * runner.lane_width
+		var x := runner.lane_x(lane)
 		var offset := x - origin.x
 		if absf(offset) > runner.lane_width * 1.2 or (away != 0.0 and offset * away < 0.0):
 			continue
@@ -281,7 +281,7 @@ func _begin_path() -> void:
 			_finish(false)
 			return
 		plan.lane = lane
-		var left := lane * runner.lane_width < runner.global_position.x
+		var left := runner.lane_x(lane) < runner.global_position.x
 		if plan.definition.animation == &"HitSide":
 			plan.clip = &"HitSideRight" if left else &"HitSideLeft"
 		elif plan.impact_clip in [&"HitSlide", &"HitAirborne"]:
@@ -293,7 +293,7 @@ func _begin_path() -> void:
 		runner.lane = plan.lane
 		runner.begin_guided(0.0)
 		_enter(Phase.CROSS)
-		var distance := absf(plan.lane * runner.lane_width - _start.x)
+		var distance := absf(runner.lane_x(plan.lane) - _start.x)
 		var seconds := _lane_seconds(distance)
 		if clip.begins_with("LaneRedirect"):
 			clip_rate = REDIRECT_CLIP_SECONDS / seconds
@@ -373,7 +373,7 @@ func _drive_over(delta: float) -> void:
 
 
 func _drive_redirect(delta: float) -> void:
-	var target := plan.lane * runner.lane_width
+	var target := runner.lane_x(plan.lane)
 	var distance := target - _start.x
 	var seconds := _lane_seconds(absf(distance))
 	var progress := clampf((_elapsed - _path_start) / seconds, 0.0, 1.0)
@@ -409,7 +409,7 @@ func _cross_rate() -> float:
 
 func _centring() -> float:
 	# Finish on the lane centre so an off-centre hit leaves no lateral snap.
-	var target := runner.lane * runner.lane_width
+	var target := runner.lane_x(runner.lane)
 	return clampf((target - runner.global_position.x) * 8.0, -5.0, 5.0)
 
 
@@ -417,7 +417,7 @@ func _lane_across() -> int:
 	var bounds := _bounds()
 	var inset := minf(runner.half_width(), bounds.size.x * .5)
 	var x := clampf(runner.global_position.x, bounds.position.x + inset, bounds.end.x - inset)
-	return clampi(roundi(x / runner.lane_width), -1, 1)
+	return clampi(roundi((x - runner.lane_origin) / runner.lane_width), -1, 1)
 
 
 func _bounds() -> AABB:

@@ -113,14 +113,15 @@ func _run() -> void:
 	_check(not intro.active and game.runner.is_on_floor(), "Skip key does not also jump")
 	# A dash through the first wall must never collapse the chase arm.
 	for tick in 240:
-		if game.runner.position.z <= -9.0:
+		if game.runner.position.z <= 6.0:
 			break
 		await physics_frame
+	game.runner.command(&"move_right")
 	_check(game.get_node("Parkour").activate(1), "Start protected pass")
 	for tick in 48:
 		await physics_frame
 		_check(intro.chase._arm_fraction > .99, "Bypassed wall stays out of the lens")
-	_check(game.runner.position.z < -14.0, "Crossed the wall")
+	_check(game.runner.position.z < -8.0 and game.get_node("Catcher").failures == 0, "Crossed the stairwell")
 	_start()
 	intro.get_node("Controls/Skip").pressed.emit()
 	await process_frame

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://features/parkour/ramp/ramp_obstacle.tscn" id="base"]
+[ext_resource type="Script" path="res://world/vertical/building_link.gd" id="link"]
+
+[node name="BuildingTransition" instance=ExtResource("base")]
+script = ExtResource("link")

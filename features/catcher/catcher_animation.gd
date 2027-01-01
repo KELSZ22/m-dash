@@ -1,7 +1,7 @@
 extends AnimationTree
 
 const Motion = preload("catcher_motion.gd")
-const CLIPS := [&"PressureSprint", &"JumpRise", &"JumpApex", &"RoofFlight",
+const CLIPS := [&"Climb", &"PressureSprint", &"JumpRise", &"JumpApex", &"RoofFlight",
 	&"SlideEnter", &"SlideSustain", &"SlideExit", &"LandNormal", &"Recovery", &"Tag",
 	&"HitBrace", &"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight"]
 var playback: AnimationNodeStateMachinePlayback
@@ -49,7 +49,7 @@ func animate(motion: Motion, delta: float) -> void:
 		&"Recovery", &"CrouchRecovery", &"ClimbOverRecovery", &"LaneRedirectLeft", &"LaneRedirectRight":
 			rate = length / cfg.penalty_seconds
 		&"JumpRise":
-			var span := motion.flight_length if motion.state == Motion.State.RAMP_TRANSITION else cfg.obstacle_span * 2.0
+			var span := motion.flight_length if motion.state == Motion.State.BUILDING_TRANSITION else cfg.obstacle_span * 2.0
 			rate = length * motion.speed / (span * Motion.LAUNCH_FRACTION)
 		&"RoofFlight": rate = length * motion.speed / (motion.flight_length * (1.0 - Motion.LAUNCH_FRACTION))
 		&"JumpApex": rate = length * motion.speed / (cfg.obstacle_span * 2.0 * (1.0 - Motion.LAUNCH_FRACTION))

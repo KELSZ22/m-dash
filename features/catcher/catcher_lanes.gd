@@ -18,7 +18,7 @@ static func action(body: PhysicsBody3D) -> StringName:
 	return &"redirect"
 
 
-func scan(sensor: Area3D, horizon: float) -> void:
+func scan(sensor: Area3D, horizon: float, origin := 0.0) -> void:
 	_origin_z = sensor.global_position.z
 	_solids.fill(null)
 	for node in sensor.get_overlapping_bodies():
@@ -33,7 +33,7 @@ func scan(sensor: Area3D, horizon: float) -> void:
 		if shape and shape.shape is BoxShape3D:
 			half_width = (shape.shape as BoxShape3D).size.x * .5
 		for i in 3:
-			if absf(body.global_position.x - (i - 1) * Profile.SPACING) > half_width + .35:
+			if absf(body.global_position.x - origin - (i - 1) * Profile.SPACING) > half_width + .35:
 				continue
 			if not _solids[i] or body.global_position.z > _solids[i].global_position.z:
 				_solids[i] = body

@@ -4,17 +4,20 @@ extends RefCounted
 const Config = preload("catcher_config.gd")
 const Stream = preload("res://world/chunks/course_stream.gd")
 const Lanes = preload("catcher_lanes.gd")
+const RampMotion = preload("res://features/parkour/ramp/ramp_motion.gd")
 const SPACING := Stream.Profile.SPACING
 const LAUNCH_FRACTION := .22
 enum State { INACTIVE, PURSUIT, LANE_TRANSITION, OBSTACLE_RESPONSE, IMPACT,
-	RECOVERY, RAMP_TRANSITION, AIRBORNE, LANDING, LOSING_DISTANCE, CAPTURE }
+	RECOVERY, BUILDING_TRANSITION, AIRBORNE, LANDING, LOSING_DISTANCE, CAPTURE, CLIMB }
 
 signal obstacle_hit(body: PhysicsBody3D)
 
 var state := State.INACTIVE
 var config: Config
 var speed := 0.0
+var _climb_start := Vector2.ZERO
 var flight_length := 0.0
+var lane_origin := 0.0
 var lane := 0
 var bank := 0.0
 var clip := &"PressureSprint"
@@ -29,7 +32,7 @@ var _lanes := Lanes.new()
 var _decision_left := 0.0
 var _lane_start := 0.0
 var _lane_time := 1.0
-var _ramp: Stream.Chunk.Ramp
+var _connection: Stream.Chunk.BuildingTransition
 var _response: PhysicsBody3D
 var _jump := false
 var _hit: PhysicsBody3D
@@ -80,16 +83,38 @@ func advance(separation: float, goal: int, reveal: float, visible: bool,
 		_enter(State.PURSUIT)
 	if state == State.LANDING and elapsed >= config.landing_seconds:
 		_enter(State.PURSUIT)
-	if not _ramp and not _response and state not in [State.IMPACT, State.RECOVERY, State.CAPTURE]:
-		_check_ramp(point.z)
-		if not _ramp:
+	if not _connection and not _response and state not in [State.IMPACT, State.RECOVERY, State.CAPTURE]:
+		_check_connection(point.z)
+		if not _connection:
 			_plan(goal, point, separation)
+		elif _connection.climb and separation < 4.6 and goal == lane:
+			# Reserve a free shoulder of the wide wall on a close pursuit.
+			_change_lane(1 if lane == 0 else 0)
 	_drive(cruise, separation, reveal, delta)
 	var forward := speed * delta
 	var lateral := _steer(point.x, delta)
+	if _connection and _connection.climb:
+		var offset := point - _connection.global_position
+		var step := _connection.climb
+		if state == State.CLIMB or offset.z <= step.auto_start:
+			if state != State.CLIMB:
+				_climb_start = Vector2(-offset.z, offset.y)
+				_enter(State.CLIMB, step.clip)
+			var t := minf(1, (elapsed + delta) / step.duration)
+			var anchor := step.anchor(t, _climb_start)
+			var lift := anchor.y - offset.y - (.025 if t >= 1 else 0.0)
+			_actor.velocity = Vector3(lateral, lift, -anchor.x - offset.z) / delta
+			_actor.move_and_slide()
+			_resolve_contacts()
+			return
+	if _connection:
+		var shift := _connection.offset_at(point.z - forward) - _connection.offset_at(point.z)
+		lane_origin += shift
+		_lane_start += shift
+		lateral += shift
 	var vertical := _vertical_step(point, forward, delta)
-	if not _ramp and not _response and state not in [State.IMPACT, State.RECOVERY, State.LANDING]:
-		if _capture and separation <= config.tag_distance + .85 and absf(point.x - goal * SPACING) <= .85:
+	if not _connection and not _response and state not in [State.IMPACT, State.RECOVERY, State.LANDING]:
+		if _capture and separation <= config.tag_distance + .85 and absf(point.x - lane_origin - goal * SPACING) <= .85:
 			_enter(State.CAPTURE, &"Tag")
 		elif not visible:
 			_enter(State.INACTIVE)
@@ -114,7 +139,7 @@ func _drive(cruise: float, separation: float, reveal: float, delta: float) -> vo
 	if _capture:
 		clearance = separation - config.tag_distance
 		desired = sqrt(2.0 * config.braking * maxf(clearance, 0.0))
-	if _ramp:
+	if _connection:
 		# Approach and cross at our own bounded pace. Keep moving throughout
 		# the arc, even if the runner stalls at the far ledge.
 		desired = minf(cruise * config.flight_speed, config.flight_limit)
@@ -127,7 +152,7 @@ func _drive(cruise: float, separation: float, reveal: float, delta: float) -> vo
 		desired = minf(desired, cruise * config.penalty_scale)
 	var rate := config.acceleration if desired > speed else config.braking
 	speed = move_toward(speed, minf(desired, config.maximum_speed), rate * delta)
-	if not _ramp:
+	if not _connection:
 		speed = minf(speed, maxf(clearance, 0.0) / delta)
 
 
@@ -135,7 +160,7 @@ func _plan(goal: int, point: Vector3, separation: float) -> void:
 	if _decision_left <= 0 and _lane_time >= 1.0:
 		_decision_left = config.decision_interval
 		var horizon := minf(config.lookahead, separation) if _capture else config.lookahead
-		_lanes.scan(_sensor, horizon)
+		_lanes.scan(_sensor, horizon, lane_origin)
 		_change_lane(_lanes.choose(lane, goal, speed * config.lane_seconds + config.obstacle_span))
 	var body := _lanes.obstacle(lane)
 	if not body or body == _hit:
@@ -162,37 +187,38 @@ func _steer(x: float, delta: float) -> float:
 		bank = move_toward(bank, 0, delta)
 		return 0
 	_lane_time = minf(1.0, _lane_time + delta / config.lane_seconds)
-	var line := lane * SPACING
+	var line := lane_origin + lane * SPACING
 	bank = signf(line - _lane_start) * sin(PI * _lane_time) * deg_to_rad(config.lane_bank)
 	var next := lerpf(_lane_start, line, smoothstep(0, 1, _lane_time))
 	# A blocked lateral sweep must not accumulate a catch-up step.
 	return move_toward(x, next, 1.5 * SPACING * delta / config.lane_seconds) - x
 
 
-func _check_ramp(z: float) -> void:
+func _check_connection(z: float) -> void:
 	if not is_instance_valid(_course):
 		return
-	for chunk in _course.chunks:
-		var distance := z - chunk.global_position.z
-		if chunk.ramp.visible and distance >= 0 and distance <= chunk.ramp.config.incline_length and chunk.ramp.available():
-			_ramp = chunk.ramp
-			# Touch down inside the deck, leaving space for the runner's recovery.
-			flight_length = _ramp.GAP + _ramp.config.landing_depth * .5 + config.ramp_lead
-			return
+	_connection = _course.connection_near(z, config.transition_lookahead)
+	if _connection:
+		flight_length = _connection.span + _connection.config.landing_depth * .5 + config.ramp_lead
 
 
 func _vertical_step(point: Vector3, forward: float, delta: float) -> float:
-	if _ramp and state not in [State.IMPACT, State.RECOVERY]:
-		var distance := point.z - forward - _ramp.global_position.z
+	if _connection and state not in [State.IMPACT, State.RECOVERY]:
+		var distance := point.z - forward - _connection.global_position.z
 		if distance <= config.ramp_lead:
 			var t := clampf((config.ramp_lead - distance) / flight_length, 0, 1)
-			var height := lerpf(_ramp.incline_height(config.ramp_lead), _ramp.rise, smoothstep(0, 1, t))
-			height += _ramp.config.arc_height * 4.0 * t * (1.0 - t)
+			var height: float
+			if _connection.is_automatic():
+				var curve := RampMotion.jump_curve(_connection.rise, _connection.span)
+				height = _connection.rise * t + curve * t * (1.0 - t)
+			else:
+				height = _connection.rise * smoothstep(0, 1, t)
+				height += _connection.config.arc_height * 4.0 * t * (1.0 - t)
 			if t < LAUNCH_FRACTION:
-				_enter(State.RAMP_TRANSITION, &"JumpRise")
+				_enter(State.BUILDING_TRANSITION, &"JumpRise")
 			else:
 				_enter(State.AIRBORNE, &"RoofFlight")
-			return _ramp.global_position.y + height - point.y - (.025 if t >= 1 else 0.0)
+			return _connection.global_position.y + height - point.y - (.025 if t >= 1 else 0.0)
 		_enter(State.PURSUIT)
 	if state == State.RECOVERY and is_instance_valid(_hit):
 		if _recovery_clip == &"CrouchRecovery":
@@ -251,10 +277,10 @@ func _resolve_contacts() -> void:
 				_enter(State.IMPACT, &"HitBrace")
 				obstacle_hit.emit(body)
 			return
-		if state == State.AIRBORNE and collision.get_normal().y > .9:
-			if _ramp and body != _ramp.destination:
+		if state in [State.AIRBORNE, State.CLIMB] and collision.get_normal().y > .9:
+			if _connection and body != _connection.destination:
 				continue
-			_ramp = null
+			_connection = null
 			_response = null
 			_enter(State.LANDING, &"LandNormal")
 
@@ -265,8 +291,8 @@ func _recover_hit(goal: int) -> void:
 		&"slide": _recovery_clip = &"CrouchRecovery"
 		&"jump": _recovery_clip = &"ClimbOverRecovery"
 		&"redirect":
-			_lanes.scan(_sensor, config.lookahead)
-			var from := clampi(roundi(_actor.global_position.x / SPACING), -1, 1)
+			_lanes.scan(_sensor, config.lookahead, lane_origin)
+			var from := clampi(roundi((_actor.global_position.x - lane_origin) / SPACING), -1, 1)
 			var exit := _lanes.choose(from, goal, INF, true)
 			if exit != from:
 				_recovery_clip = &"LaneRedirectLeft" if exit < from else &"LaneRedirectRight"

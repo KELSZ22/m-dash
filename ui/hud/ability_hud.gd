@@ -53,6 +53,8 @@ func _refresh() -> void:
 			detail = "Active %.1fs" % controller.remaining
 		elif controller.cooldowns[index] > 0:
 			detail = "Wait %.1fs" % controller.cooldowns[index]
+		elif controller.reserved_for_ramp(ability):
+			detail = "Wait for cue" if ability.id == &"phantom_dash" else "After jump"
 		elif ability.minimum_airtime > 0.0:
 			detail = "Early air / %d" % ability.energy_cost
 		elif ability.airborne_only:

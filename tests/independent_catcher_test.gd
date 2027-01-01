@@ -144,7 +144,7 @@ func _course(fast: bool) -> void:
 			vaulted = npc.position.y > .86 and npc.movement.lane == 0
 		if absf(npc.position.z + 76) < .65:
 			slid = npc.get_node("Standing").disabled and npc.movement.clip == &"SlideSustain"
-		if npc.movement.state == State.RAMP_TRANSITION:
+		if npc.movement.state == State.BUILDING_TRANSITION:
 			launched = true
 		if launched and npc.movement.state == State.LANDING:
 			landed = npc.is_on_floor() and absf(npc.position.y - source.ramp.rise) < .03

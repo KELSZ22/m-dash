@@ -2,6 +2,7 @@
 ## Shared body tracks only. No root keys or edits to either imported model.
 extends "res://tools/build_runner_animations.gd"
 
+const KNEE_DRIVE := [.83, 34, -13, -.28, .65, 55, .36, .62, 19, 48, 73, -62, 52]
 const REACH := [.85, 19, 4, -.49, .36, 49, .11, .42, 28, 90, 30, 75, 38]
 const HANG := [.83, 8, 1, -.22, .23, 34, -.08, .34, 35, 105, 16, 102, 20]
 const LOAD_ARMS := [.79, 16, -2, -.29, .30, 43, .08, .48, 35, 81, 54, 79, 55]
@@ -39,9 +40,9 @@ func _pose(name: StringName, phase: float) -> void:
 			return
 		&"RoofFlight":
 			if phase < .45:
-				_athletic_pose(RISE, TUCK, smoothstep(0, .45, phase))
+				_athletic_pose(RISE, KNEE_DRIVE, smoothstep(0, .45, phase))
 			else:
-				_athletic_pose(TUCK, STRIKE, smoothstep(.45, 1, phase))
+				_athletic_pose(KNEE_DRIVE, STRIKE, smoothstep(.45, 1, phase))
 		&"LedgeReach":
 			if phase < .6:
 				_athletic_pose(DRIVE, REACH, smoothstep(0, .6, phase))

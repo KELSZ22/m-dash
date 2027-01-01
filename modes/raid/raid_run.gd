@@ -12,6 +12,7 @@ const REBASE := 1000.0
 const Director = preload("res://features/difficulty/difficulty_director.gd")
 @export var difficulty_config: Director.Config = Director.DEFAULT
 var difficulty: Director
+@export var preview_only := false
 var preview_distance := 0.0
 var sprint_lab := false
 
@@ -48,7 +49,7 @@ func _ready() -> void:
 	difficulty = Director.new(runner.movement, difficulty_config, start)
 	_update_distance()
 	runner.difficulty_scale = difficulty.speed / runner.movement.speed
-	if start > 0 or tuning:
+	if start > 0 or tuning or preview_only:
 		loadout.path = "" # Simulated runs cannot update the player's records.
 	if tuning:
 		var panel := load("res://features/difficulty/sprint_lab.gd").new() as Label

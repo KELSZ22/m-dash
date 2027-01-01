@@ -37,8 +37,10 @@ func _begin() -> void:
 	retry = _retry_next
 	_retry_next = false
 	_configure_accessibility()
-	if chase.reduced_motion or game.course.chunks.is_empty() or game.difficulty.start_distance > 0:
-		$"../StartRoof".queue_free()
+	var platform := get_node_or_null("../StartRoof") as Node3D
+	if chase.reduced_motion or game.runner.state == Runner.State.STOPPED or game.difficulty.start_distance > 0:
+		if platform:
+			platform.queue_free()
 		$Controls.hide()
 		return
 	# Cover the approach before the first row. Smoothstep averages half
@@ -55,8 +57,20 @@ func _begin() -> void:
 	game.runner.forward_scale = 1.0 if retry else _start_scale
 	game.runner.position.z = (RETRY_DURATION if retry else lead) * pace
 	game.runner.velocity.z = -game.runner.forward_scale * pace
+	if platform:
+		_extend_blockout(platform)
+	else:
+		# The first market already contains the full run-in and trailing actor.
+		game.get_node("Catcher").position.z += game.runner.position.z
+	chase.reset_tracking()
+	_set_playing(false)
+	environment = chase.environment
+	_compose()
+	make_current()
+
+
+func _extend_blockout(platform: Node3D) -> void:
 	var roof := game.course.profile.rooftops[game.course.chunks[0].row.roof]
-	var platform := $"../StartRoof" as Node3D
 	platform.add_child(roof.instantiate())
 	# Keep the roof edge out of the low tracking shot at higher run speeds.
 	var length := game.course.profile.LENGTH
@@ -67,11 +81,6 @@ func _begin() -> void:
 		extension.add_child(roof.instantiate())
 		$"../StartRoof".add_child(extension)
 		end += length
-	chase.reset_tracking()
-	_set_playing(false)
-	environment = chase.environment
-	_compose()
-	make_current()
 
 
 func _set_playing(playing: bool) -> void:
@@ -96,7 +105,7 @@ func skip() -> void:
 	game.runner.forward_scale = 1.0
 	chase.make_current()
 	_set_playing(true)
-	set_process(true)
+	set_process(has_node("../StartRoof"))
 
 
 func _process(_delta: float) -> void:

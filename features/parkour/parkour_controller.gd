@@ -8,7 +8,7 @@ const Effect = preload("ability_effect.gd")
 const Dash = preload("dash_effect.gd")
 const Score = preload("res://features/scoring/style_score.gd")
 const SpeedVault = preload("speed_vault.gd")
-const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
+const Resolver = preload("context/action_resolver.gd")
 const KEYS := [&"activate_ability", &"ability_two", &"ability_three"]
 
 signal dash_phase(clip: StringName, seconds: float)
@@ -48,14 +48,11 @@ func _ready() -> void:
 func _try_vault() -> void:
 	if active or not can_process() or not speed_vault or not speed_vault.available or vault_cooldown > 0.0:
 		return
-	var lane_x := player.lane * player.lane_width
-	var pace := player.running_speed * player.forward_scale * player.stumble_scale / Zone.REFERENCE_SPEED
-	for zone: Zone in get_tree().get_nodes_in_group(&"perfect_jump_zones"):
-		if zone.get_world_3d() != player.get_world_3d() or not zone.contains(player.global_position, lane_x, pace):
-			continue
-		if player.begin_vault(zone, speed_vault.duration):
-			vault_cooldown = speed_vault.cooldown * stance.cooldown
-			return
+	var lane_x := player.lane_x(player.lane)
+	var pace := player.running_speed * player.forward_scale * player.stumble_scale
+	var zone := Resolver.vault_zone(player, lane_x, pace)
+	if zone and player.begin_vault(zone, speed_vault.duration):
+		vault_cooldown = speed_vault.cooldown * stance.cooldown
 
 
 func _reward_ramp(path: Player.RampMotion) -> void:
@@ -67,7 +64,7 @@ func _reward_vault() -> void:
 
 
 func equip(index: int, ability: Ability) -> bool:
-	if index < 0 or index >= 3 or active or cooldowns[index] > 0:
+	if index < 0 or index >= 3 or active or cooldowns[index] > 0 or ramp_pending():
 		return false
 	if ability:
 		if not stance.compatible(ability.id) or ability.id.is_empty() or not ability.effect or ability.duration <= 0:
@@ -97,11 +94,28 @@ func can_start_ramp() -> bool:
 	return false
 
 
+## The stream sets approach only after validating both decks and the live Dash.
+## Keep the slot and energy available without another timer or a synthetic input.
+func ramp_pending() -> bool:
+	return player.approach != null and player.approach.visible and not player.transition
+
+
+func reserved_for_ramp(ability: Ability) -> bool:
+	if not ramp_pending():
+		return false
+	if ability.id != &"phantom_dash" or not ability.effect is Dash:
+		return true
+	# An immediate Dash at the first preview can expire before the jump window.
+	var ramp := player.approach
+	var seconds := (player.global_position.z - ramp.global_position.z) / player.running_speed
+	return seconds > ramp.config.dash_cue_seconds
+
+
 func can_activate(index: int) -> bool:
 	if get_tree().paused or player.reacting or player.vault or player.transition or active or index < 0 or index >= 3 or cooldowns[index] > 0:
 		return false
 	var ability := slots[index]
-	if not ability or energy < ability.energy_cost:
+	if not ability or energy < ability.energy_cost or reserved_for_ramp(ability):
 		return false
 	if player.state in [Player.State.SLIDING, Player.State.STOPPED,
 			Player.State.AIR_ROLL_PREPARE, Player.State.GROUND_ROLL]:

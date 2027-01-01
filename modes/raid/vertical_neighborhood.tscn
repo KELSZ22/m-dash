@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modes/raid/main.tscn" id="game"]
+[ext_resource type="Script" path="res://features/player/foot_shadows.gd" id="contact"]
+[ext_resource type="Script" path="res://world/vertical/neighborhood.gd" id="block"]
+
+[sub_resource type="Environment" id="Afternoon"]
+background_mode = 1
+background_color = Color(0.64, 0.84, 0.94, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.69, 0.76, 0.94, 1)
+ambient_light_energy = 0.59
+fog_enabled = true
+fog_light_color = Color(0.7, 0.72, 0.78, 1)
+fog_mode = 1
+fog_depth_begin = 28.0
+fog_depth_end = 138.0
+fog_depth_curve = 1.05
+fog_sky_affect = 0.12
+
+[node name="Main" instance=ExtResource("game")]
+preview_only = true
+
+[node name="Course" parent="." index="1"]
+script = ExtResource("block")
+
+[node name="FollowCamera" parent="." index="4"]
+environment = SubResource("Afternoon")
+
+[node name="Sun" parent="." index="5"]
+rotation_degrees = Vector3(-39, 48, 0)
+light_color = Color(1, 0.87, 0.71, 1)
+light_energy = 0.48
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 32.0
+
+[node name="FootShadows" type="Node3D" parent="."]
+script = ExtResource("contact")

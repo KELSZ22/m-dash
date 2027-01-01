@@ -1,8 +1,10 @@
 extends Node3D
 
-const Ramp = preload("res://features/parkour/ramp/ramp_obstacle.gd")
-const RAMP = preload("res://features/parkour/ramp/ramp_obstacle.tscn")
-var ramp: Ramp
+const BuildingTransition = preload("res://features/parkour/ramp/ramp_obstacle.gd")
+const CONNECTION = preload("res://features/parkour/ramp/ramp_obstacle.tscn")
+var ramp: BuildingTransition
+var roof_joint := 0.0
+var footprint_index := 0
 const ROW_OFFSET := 8.0
 const Planner = preload("route_planner.gd")
 const Zone = preload("res://world/obstacles/perfect_jump_zone.gd")
@@ -13,6 +15,7 @@ const HAZARDS := [preload("res://world/obstacles/wall.tscn"),
 		preload("res://world/obstacles/lane_beam.tscn")]
 
 signal collected(body: Node3D)
+signal footprint_changed(length: float)
 var row: Planner.Row
 var roofs: Array[Node3D] = []
 var hazards: Array[StaticBody3D] = []
@@ -20,7 +23,8 @@ var coins: Array[Area3D] = []
 
 
 func prepare(profile: Profile) -> void:
-	ramp = RAMP.instantiate()
+	roof_joint = profile.roof_joint
+	ramp = CONNECTION.instantiate()
 	add_child(ramp)
 	ramp.reset()
 	for scene in profile.rooftops:
@@ -38,6 +42,31 @@ func prepare(profile: Profile) -> void:
 		add_child(coin)
 		coin.body_entered.connect(_pickup.bind(coin))
 		coins.append(coin)
+
+
+## Both opening and streamed roofs get their dimensions from the course.
+## Width selection cannot consume the planner's hazard or transition draws.
+func fit_building(profile: Profile, course_seed: int, index: int) -> void:
+	if profile.roof_widths.is_empty():
+		return
+	var pair := posmod(hash(Vector2i(course_seed, index)) >> 16, profile.roof_widths.size() / 2)
+	footprint_index = pair * 2 + posmod(index, 2)
+	var width := profile.roof_widths[footprint_index]
+	var offset := (width - 8.0) * (.36 if footprint_index % 2 else -.36)
+	($RoofBody/Floor.shape as BoxShape3D).size.x = width
+	$RoofBody.position.x = offset
+	for roof in roofs:
+		roof.scale.x = width / 8.0
+		roof.position.x = offset
+
+
+func transition_clear() -> bool:
+	if row.hazards.count(-1) != 3:
+		return false
+	for obstacle in hazards:
+		if obstacle.collision_layer != 0:
+			return false
+	return true
 
 
 func populate(plan: Planner.Row) -> void:
@@ -70,26 +99,29 @@ func populate(plan: Planner.Row) -> void:
 
 
 func set_landing(trimmed: bool) -> void:
-	_set_length(Profile.LENGTH - Ramp.TRIM if trimmed else Profile.LENGTH, true)
+	_set_length(Profile.LENGTH - BuildingTransition.TRIM if trimmed else Profile.LENGTH, true)
 
 
 func _set_length(length: float, landing := false) -> void:
 	var center := (Profile.LENGTH - length) * (-.5 if landing else .5)
+	var footprint := length
+	if length > Profile.LENGTH * .5:
+		length -= roof_joint
+		center += roof_joint * .5
 	($RoofBody/Floor.shape as BoxShape3D).size.z = length
 	$RoofBody.position.z = center
 	for roof in roofs:
 		roof.scale.z = length / Profile.LENGTH
 		roof.position.z = center
+	footprint_changed.emit(footprint)
 
 
-func open_ramp() -> bool:
-	if not ramp.open():
-		return false
+func open_transition() -> bool:
 	_set_length(Profile.LENGTH * .5)
-	# Keep all pickups on the source roof, clear of the jump window.
-	for coin in coins:
-		coin.position.y = .8 + ramp.incline_height(coin.position.z)
-	return true
+	if ramp.open():
+		return true
+	_set_length(Profile.LENGTH)
+	return false
 
 
 func cull_passed_coins(runner_z: float) -> void:

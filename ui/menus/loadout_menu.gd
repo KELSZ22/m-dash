@@ -55,7 +55,7 @@ func open() -> void:
 
 
 func close() -> void:
-	if not manager.save_selection():
+	if not manager.path.is_empty() and not manager.save_selection():
 		push_warning("Could not save stance preview")
 	_resume()
 

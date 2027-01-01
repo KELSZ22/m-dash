@@ -32,6 +32,7 @@ extends Resource
 @export_range(.08, .3) var impact_seconds := .15
 @export_range(.22, .65) var penalty_seconds := .36
 @export_range(.2, .8) var penalty_scale := .48
+@export_range(3.0, 9.0) var transition_lookahead := 7.0
 @export_range(.5, 2.0) var ramp_lead := 1.0
 @export_range(.3, 1.0) var flight_speed := .9
 @export_range(12.0, 25.0) var flight_limit := 17.3
