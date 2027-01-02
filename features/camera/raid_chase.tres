@@ -1,0 +1,26 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://features/camera/chase_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+forward_response = 18.0
+horizontal_response = 25.0
+stride_sway = 0.012
+stride_bob = 0.004
+camera_distance = 2.82
+downward_tilt = 8.4
+camera_height = 1.89
+base_fov = 66.0
+bottom_margin = 0.09
+speed_fov_increase = 4.0
+cruising_speed = 14.0
+maximum_fov_speed = 25.0
+fast_height = 0.16
+fast_tilt = 2.1
+maximum_lateral_offset = 0.175
+jump_tracking = 0.25
+slide_drop = 0.22
+slide_pullback = 0.22
+slide_tilt_relief = 1.5
+slide_response_seconds = 0.16

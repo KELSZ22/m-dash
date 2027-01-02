@@ -26,6 +26,10 @@
 
 [ext_resource type="Script" path="res://ui/hud/ramp_cue.gd" id="ramp_cue"]
 
+[ext_resource type="Script" path="res://ui/hud/raid_counters.gd" id="counters"]
+[ext_resource type="PackedScene" path="res://ui/hud/raid_pause.tscn" id="pause"]
+[ext_resource type="Script" path="res://ui/hud/skill_button.gd" id="skill"]
+
 [sub_resource type="StandardMaterial3D" id="Glow"]
 resource_local_to_scene = true
 shading_mode = 0
@@ -87,22 +91,11 @@ grow_vertical = 2
 theme_override_font_sizes/font_size = 36
 text = "Restart"
 
-[node name="Coins" type="Label" parent="Overlay"]
-offset_left = 30.0
-offset_top = 46.0
-theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 38
-text = "Coins  0"
-
-[node name="Distance" type="Label" parent="Overlay"]
-offset_left = 30.0
-offset_top = 91.0
+[node name="Counters" type="Control" parent="Overlay"]
+anchor_right = 1.0
+offset_bottom = 224.0
 mouse_filter = 2
-theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
-text = "0 m"
+script = ExtResource("counters")
 
 [node name="Parkour" type="Node" parent="." node_paths=PackedStringArray("player")]
 script = ExtResource("7")
@@ -118,76 +111,73 @@ material_override = SubResource("Glow")
 script = ExtResource("12")
 controller = NodePath("../../Parkour")
 
-[node name="AbilityHUD" type="VBoxContainer" parent="Overlay" node_paths=PackedStringArray("controller")]
-anchor_top = 1.0
+[node name="AbilityHUD" type="Control" parent="Overlay" node_paths=PackedStringArray("controller")]
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -216.0
-offset_right = -16.0
-offset_bottom = -24.0
-grow_vertical = 0
-theme_override_constants/separation = 10
+mouse_filter = 2
 script = ExtResource("11")
 controller = NodePath("../../Parkour")
 
-[node name="Status" type="HBoxContainer" parent="Overlay/AbilityHUD"]
-theme_override_constants/separation = 12
-
-[node name="Style" type="Label" parent="Overlay/AbilityHUD/Status"]
-size_flags_horizontal = 3
+[node name="Style" type="Label" parent="Overlay/AbilityHUD"]
+visible = false
+offset_left = 18.0
+offset_top = 102.0
 theme_override_font_sizes/font_size = 24
-theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
+theme_override_constants/outline_size = 7
 
-[node name="Energy" type="ProgressBar" parent="Overlay/AbilityHUD/Status"]
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 26
-
-[node name="Cancel" type="Button" parent="Overlay/AbilityHUD/Status"]
-custom_minimum_size = Vector2(154, 74)
+[node name="Cancel" type="Button" parent="Overlay/AbilityHUD"]
+visible = false
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -112.0
+offset_right = 160.0
+offset_bottom = -20.0
 action_mode = 0
 focus_mode = 0
 theme_override_font_sizes/font_size = 24
-text = "X  Cancel"
+text = "Cancel"
 
-[node name="Slots" type="HBoxContainer" parent="Overlay/AbilityHUD"]
+[node name="Slots" type="VBoxContainer" parent="Overlay/AbilityHUD"]
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -110.0
+offset_top = -328.0
+offset_right = -14.0
+offset_bottom = -24.0
+mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="Slot1" type="Button" parent="Overlay/AbilityHUD/Slots"]
-custom_minimum_size = Vector2(0, 108)
-size_flags_horizontal = 3
+custom_minimum_size = Vector2(96, 96)
 action_mode = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 23
-theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+script = ExtResource("skill")
 
 [node name="Slot2" type="Button" parent="Overlay/AbilityHUD/Slots"]
-custom_minimum_size = Vector2(0, 108)
-size_flags_horizontal = 3
+custom_minimum_size = Vector2(96, 96)
 action_mode = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 23
-theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+script = ExtResource("skill")
 
 [node name="Slot3" type="Button" parent="Overlay/AbilityHUD/Slots"]
-custom_minimum_size = Vector2(0, 108)
-size_flags_horizontal = 3
+custom_minimum_size = Vector2(96, 96)
 action_mode = 0
 focus_mode = 0
-theme_override_font_sizes/font_size = 23
-theme_override_colors/font_disabled_color = Color(0.78, 0.81, 0.88, 1)
+script = ExtResource("skill")
 
 [node name="StanceVisual" type="Node" parent="."]
 script = ExtResource("14")
 
 [node name="Pursuit" type="Label" parent="Overlay"]
-offset_left = 30.0
-offset_top = 126.0
-offset_right = 690.0
-offset_bottom = 202.0
+offset_left = 18.0
+offset_top = 140.0
+theme_override_font_sizes/font_size = 24
 theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
 theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 29
 vertical_alignment = 1
 text = "Catcher"
 
@@ -231,8 +221,6 @@ theme_override_font_sizes/font_size = 32
 theme_override_constants/outline_size = 10
 horizontal_alignment = 1
 
-[node name="Loadout" parent="Overlay" instance=ExtResource("13")]
-
 [node name="RampCue" type="Label" parent="Overlay"]
 visible = false
 anchor_left = 0.5
@@ -248,3 +236,7 @@ theme_override_colors/font_outline_color = Color(0.04, 0.07, 0.1, 1)
 theme_override_constants/outline_size = 8
 horizontal_alignment = 1
 script = ExtResource("ramp_cue")
+
+[node name="Pause" parent="Overlay" instance=ExtResource("pause")]
+
+[node name="Loadout" parent="Overlay" instance=ExtResource("13")]

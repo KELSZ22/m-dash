@@ -36,8 +36,14 @@ func _play(start: float, length: float) -> void:
 	root.add_child(game)
 	game.get_node("Opening").skip()
 	var stream := game.course as City
-	_check(stream.district.layout == Plan.ILAYA, "Raid must load the Ilaya layout")
-	_check(stream.district.infill.size() == (5 if start == 0 else 0), "Opening frontage count")
+	_check(stream.district.modules == City.DALISAY, "Raid must load the Dalisay kit")
+	_check(stream._paint == stream._mesh_bank["Rehas"].surface_get_material(0),
+		"Raid must share the Dalisay atlas")
+	var mithi := stream._mesh_bank["MithiNena"].surface_get_material(0) as StandardMaterial3D
+	_check(mithi != null and mithi.albedo_texture != null and mithi.roughness_texture != null,
+		"Missing Mithi surface maps")
+	for i in range(1, Plan.OPENING.size()):
+		_check_frontage(stream.lots[i])
 	var npc := game.get_node("Catcher") as Catcher
 	var player := game.runner
 	var controller := game.get_node("Parkour") as ParkourController
@@ -62,8 +68,29 @@ func _play(start: float, length: float) -> void:
 			_check(stream.lots.size() == stream.POOL_SIZE and stream.find_children("*", "", true, false).size() == nodes, "Pool size changed")
 			for lot in stream.lots:
 				_check(lot in pool, "Replaced a live building")
-				_check(lot._house.material_override == stream._paint, "Lost the shared Ilaya finish")
-				if lot.spec.index > 0 and (start > 0 or lot.spec.index >= Plan.OPENING.size()):
+				_check(lot._house.material_override == stream._paint, "Lost the shared Dalisay finish")
+				_check(lot._house.mesh == stream._mesh_bank["Raid" + lot.spec.key], "Stale roof mesh")
+				_check(lot._street._count > 0 and lot._street._count <= lot._street.CAPACITY,
+					"Invalid street population")
+				var balcony_count := 0
+				var homes := 0
+				for index in lot._street.CAPACITY:
+					var art := lot._street._art[index]
+					_check(art.visible == (index < lot._street._count), "Stale street view")
+					if art.visible:
+						var finish := art.get_active_material(0) as StandardMaterial3D
+						_check(finish != null and finish.albedo_texture != null, "Untextured street mesh")
+						if art.mesh == stream._mesh_bank["Wash"] or art.mesh == stream._mesh_bank["Veranda"]:
+							balcony_count += 1
+							var bounds := art.transform * art.get_aabb()
+							var half := lot.spec.size.x * .5
+							_check(bounds.end.x <= lot.spec.x - half or bounds.position.x >= lot.spec.x + half,
+								"Balcony extends into a playable roof")
+							_check(finish == mithi, "Balcony lost the Mithi atlas")
+						elif finish == mithi and art.get_aabb().size.z > 9.0:
+							homes += 1
+				_check(balcony_count == 2 and homes >= 4, "Missing Mithi homes or balconies")
+				if lot.spec.index > 0:
 					_check_frontage(lot)
 			for link in stream.links:
 				_check(link.available(), "Lost connection to " + str(link.destination))
@@ -103,6 +130,8 @@ func _check_frontage(lot: City.Lot) -> void:
 	_check(is_instance_valid(art) and art.visible, "Missing lower homes on a recycled lot")
 	if not art:
 		return
+	_check(art.material_override != null or art.mesh.surface_get_material(0) != null,
+		"Cross street lost its finish")
 	# The first lot's incoming link is retired as soon as its predecessor is reused.
 	if not lot.link.available():
 		return

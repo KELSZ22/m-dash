@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/world/prototypes/dalisay.gd" id="1"]
+[ext_resource type="PackedScene" path="res://features/player/runner.tscn" id="2"]
+[ext_resource type="Script" path="res://features/camera/follow_camera.gd" id="3"]
+[ext_resource type="Environment" path="res://world/vertical/dalisay_day.tres" id="day"]
+
+[node name="Dalisay" type="Node3D"]
+script = ExtResource("1")
+
+[node name="District" type="Node3D" parent="."]
+
+[node name="Daylight" type="WorldEnvironment" parent="."]
+environment = ExtResource("day")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-34, 49, 0)
+light_color = Color(1, 0.81, 0.58, 1)
+light_energy = 0.73
+shadow_enabled = true
+shadow_bias = 0.035
+shadow_normal_bias = 0.9
+directional_shadow_mode = 1
+directional_shadow_max_distance = 52.0
+
+[node name="Runner" parent="." instance=ExtResource("2")]
+position = Vector3(-4.71, 9, -1.28)
+
+[node name="FollowCamera" type="Camera3D" parent="." node_paths=PackedStringArray("target")]
+script = ExtResource("3")
+target = NodePath("../Runner")
+current = true

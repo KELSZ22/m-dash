@@ -419,7 +419,8 @@ func _frame_height(height: float, distance: float, point: Vector3) -> float:
 	var top_angle := atan(tan(half_fov) * (1.0 - profile.screen_margin * 2.0))
 	# The tucked feet stay close to the pelvis. Leave enough room for
 	# the damped anchor to settle after the body touches down.
-	var bottom_angle := atan(tan(half_fov) * (.64 if _rolling else .60))
+	var bottom_limit := 1.0 - 2.0 * profile.bottom_margin
+	var bottom_angle := atan(tan(half_fov) * (maxf(.64, bottom_limit) if _rolling else bottom_limit))
 	# A low slide extends the trailing foot and arm towards the lens.
 	var depth := maxf(.5, distance - (.10 if _rolling else lerpf(.25, .62, _slide_framing)))
 	var height_limit := profile.character_height

@@ -2,6 +2,7 @@ extends Node3D
 
 signal restarting
 
+const Counters = preload("res://ui/hud/raid_counters.gd")
 const Loadout = preload("res://features/loadout/loadout_manager.gd")
 static var save_path: String = "user://loadout.json"
 var loadout := Loadout.new(save_path)
@@ -20,7 +21,7 @@ var _capturing := false
 var coins: int = 0
 var distance_offset: float = 0.0
 var _displayed_metres := -1
-@onready var _distance_label: Label = $Overlay/Distance
+@onready var _counters: Counters = $Overlay/Counters
 @onready var runner: Player = $Runner
 @onready var course: Stream = $Course
 
@@ -77,6 +78,7 @@ func _ready() -> void:
 	$Overlay/Loadout.restart_requested.connect(_restart)
 	$RunnerInput.command.connect(_on_command)
 	$Overlay/Restart.pressed.connect(_restart)
+	$Overlay/Pause.restart_requested.connect(_restart)
 	runner.state_changed.connect(_on_state_changed)
 	$Catcher.gap_changed.connect(_show_gap)
 	$Catcher.recovery_changed.connect(_show_recovery)
@@ -115,7 +117,7 @@ func _update_distance() -> void:
 	var metres := floori(difficulty.distance)
 	if metres != _displayed_metres:
 		_displayed_metres = metres
-		_distance_label.text = "%d m" % metres
+		_counters.set_distance(metres)
 
 
 func _show_gap(gap: float) -> void:
@@ -133,6 +135,7 @@ func _show_state(_state: int) -> void:
 func _refresh_pursuit() -> void:
 	var catcher := $Catcher
 	var label := $Overlay/Pursuit as Label
+	label.visible = catcher.state != catcher.RunState.SAFE or catcher.gap <= 0.0
 	if catcher.state == catcher.RunState.CAPTURED or catcher.gap <= 0.0:
 		label.text = "Within reach"
 		label.modulate = Color("ffae73")
@@ -153,7 +156,7 @@ func _on_coin(body: Node3D) -> void:
 
 
 func _balance() -> void:
-	$Overlay/Coins.text = "Coins  %d" % loadout.wallet.coins
+	_counters.set_balance(loadout.wallet.coins)
 
 
 func _checkpoint() -> bool:
@@ -162,7 +165,7 @@ func _checkpoint() -> bool:
 		loadout.records.dirty = true
 	if loadout.path.is_empty() or loadout.flush():
 		return true
-	$Overlay/Coins.text = "Coins %d (unsaved)" % loadout.wallet.coins
+	_counters.set_balance(loadout.wallet.coins, true)
 	return false
 
 
@@ -180,11 +183,11 @@ func _capture() -> void:
 	_capturing = true
 	runner.stop()
 	$Runner/Visual.begin_capture()
-	$Overlay/AbilityHUD.hide()
 
 
 func _finish_capture() -> void:
 	_capturing = false
+	$Overlay/Pursuit.show()
 	$Overlay/Pursuit.text = "Caught!"
 	_show_records()
 	$Overlay/Restart.show()
@@ -192,6 +195,7 @@ func _finish_capture() -> void:
 
 func _on_state_changed(state: Player.State) -> void:
 	if state == Player.State.STOPPED:
+		$Overlay/AbilityHUD.hide()
 		_checkpoint()
 		if not _capturing:
 			_show_records()
@@ -207,6 +211,14 @@ func _show_records() -> void:
 			lines.append("%d.    %d" % [i + 1, records.leaders[i]])
 	$Overlay/Records.text = "\n".join(lines)
 	$Overlay/Records.show()
+	# Keep loadout accessible on the results screen while Pause is hidden.
+	var open := $Overlay/Loadout/Open as Button
+	open.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	open.offset_left = -175
+	open.offset_right = 175
+	open.offset_top = -155
+	open.offset_bottom = -55
+	open.show()
 
 
 func _on_command(action: StringName) -> void:

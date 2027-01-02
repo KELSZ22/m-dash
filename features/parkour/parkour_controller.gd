@@ -9,6 +9,7 @@ const Dash = preload("dash_effect.gd")
 const Score = preload("res://features/scoring/style_score.gd")
 const SpeedVault = preload("speed_vault.gd")
 const Resolver = preload("context/action_resolver.gd")
+const MAX_ENERGY := 100.0
 const KEYS := [&"activate_ability", &"ability_two", &"ability_three"]
 
 signal dash_phase(clip: StringName, seconds: float)
@@ -24,7 +25,7 @@ signal ended(ability: Ability, cancelled: bool)
 var stance: Stance = preload("res://features/stances/rookie.tres")
 var slots: Array[Ability] = [null, null, null]
 var cooldowns: Array[float] = [0.0, 0.0, 0.0]
-var energy: float = 100.0
+var energy: float = MAX_ENERGY
 var score := Score.new()
 var active: Ability
 var _dash_index := -1
@@ -221,7 +222,7 @@ func _physics_process(delta: float) -> void:
 		if vault_cooldown < .000001:
 			vault_cooldown = 0.0
 	score.advance(delta)
-	energy = minf(100.0, energy + regeneration * stance.regeneration * delta)
+	energy = minf(MAX_ENERGY, energy + regeneration * stance.regeneration * delta)
 	for index in 3:
 		if cooldowns[index] > 0:
 			var left := cooldowns[index] - delta

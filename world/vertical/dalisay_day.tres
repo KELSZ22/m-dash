@@ -1,0 +1,25 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Shader" path="res://world/vertical/silong_sky.gdshader" id="4"]
+[ext_resource type="Texture2D" path="res://world/vertical/ilaya_grain.tres" id="5"]
+
+[sub_resource type="ShaderMaterial" id="SkyPaint"]
+shader = ExtResource("4")
+shader_parameter/cloud = ExtResource("5")
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyPaint")
+
+[resource]
+background_mode = 2
+sky = SubResource("Sky")
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.77, 0.98, 1)
+ambient_light_energy = 0.46
+fog_enabled = true
+fog_light_color = Color(0.72, 0.8, 0.94, 1)
+fog_mode = 1
+fog_depth_begin = 9.0
+fog_depth_end = 125.0
+fog_depth_curve = 1.23
+fog_sky_affect = 0.03

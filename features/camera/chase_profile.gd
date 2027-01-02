@@ -10,6 +10,7 @@ extends Resource
 @export_range(.0, 1.0) var jump_tracking: float = .32
 @export_range(.0, 1.5) var maximum_jump_rise: float = .65
 @export_range(.01, .15) var screen_margin: float = .06
+@export_range(.04, .25) var bottom_margin := .20
 @export_range(.6, 2.5) var character_height: float = 1.8
 @export_group("Smoothing")
 @export_range(1.0, 30.0) var forward_response: float = 14.0

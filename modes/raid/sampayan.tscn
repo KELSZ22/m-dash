@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://modes/raid/main.tscn" id="game"]
+[ext_resource type="Script" path="res://features/player/foot_shadows.gd" id="contact"]
+[ext_resource type="Script" path="res://world/vertical/sampayan.gd" id="block"]
+
+[ext_resource type="Environment" path="res://world/vertical/dalisay_day.tres" id="day"]
+
+[ext_resource type="Resource" path="res://features/camera/raid_chase.tres" id="chase"]
+
+[node name="Main" instance=ExtResource("game")]
+preview_only = true
+
+[node name="Course" parent="." index="1"]
+script = ExtResource("block")
+
+[node name="FollowCamera" parent="." index="4"]
+environment = ExtResource("day")
+profile = ExtResource("chase")
+
+[node name="Sun" parent="." index="5"]
+rotation_degrees = Vector3(-34, 49, 0)
+light_color = Color(1, 0.81, 0.58, 1)
+light_energy = 0.73
+shadow_enabled = true
+shadow_bias = 0.035
+shadow_normal_bias = 0.9
+directional_shadow_mode = 1
+directional_shadow_max_distance = 52.0
+
+[node name="FootShadows" type="Node3D" parent="."]
+script = ExtResource("contact")

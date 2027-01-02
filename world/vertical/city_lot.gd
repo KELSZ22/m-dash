@@ -26,6 +26,7 @@ func build(meshes: Dictionary, asphalt: BoxMesh, paving: BoxMesh, award: Callabl
 	building.add_child(surface)
 	add_child(building)
 	_house.material_override = paint
+	_house.visibility_range_end = 106.0
 	add_child(_house)
 	add_child(link)
 	add_child(_street)
@@ -37,6 +38,7 @@ func build(meshes: Dictionary, asphalt: BoxMesh, paving: BoxMesh, award: Callabl
 		art.name = "Architecture"
 		art.mesh = meshes[key]
 		art.material_override = paint
+		art.visibility_range_end = 106.0
 		service.add_child(art)
 		add_child(service)
 		_services[key] = service
@@ -49,13 +51,12 @@ func build(meshes: Dictionary, asphalt: BoxMesh, paving: BoxMesh, award: Callabl
 	add_child(_coin)
 
 
-func configure(plan: Plan.Lot, prior: Node3D, origin: float, meshes: Dictionary,
-		original: bool) -> bool:
+func configure(plan: Plan.Lot, prior: Node3D, origin: float, meshes: Dictionary) -> bool:
 	hide()
 	link.reset()
 	spec = plan
 	position.z = origin - spec.distance
-	_house.mesh = meshes[spec.key]
+	_house.mesh = meshes["Raid" + spec.key]
 	_house.position.x = spec.x
 	building.position = Vector3(spec.x, spec.size.y, 0)
 	_shape.size = spec.size
@@ -80,7 +81,7 @@ func configure(plan: Plan.Lot, prior: Node3D, origin: float, meshes: Dictionary,
 		link.tier = prior.spec.tier
 		if not link.connect_roofs(prior.building, building, prior.spec.center, spec.center, prior.spec.precision):
 			return false
-	if not _street.place(spec, prior.spec if prior else null, meshes, original):
+	if not _street.place(spec, prior.spec if prior else null, meshes):
 		return false
 	show()
 	return true
